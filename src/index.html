@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#ffffff" />
+<title>等高线工坊 - 手绘等高线地图</title>
+<link rel="stylesheet" href="style.css?v=14" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="logo">◣◢</span>等高线工坊</div>
+  <nav class="modes" id="modeTabs" aria-label="编辑模式">
+    <button data-mode="terrain" class="mode active">地形</button>
+    <button data-mode="wind" class="mode">风场</button>
+    <button data-mode="current" class="mode">洋流</button>
+    <button data-mode="climate" class="mode">气候</button>
+  </nav>
+  <div class="stats" id="stats">-</div>
+  <div class="top-actions">
+    <button id="btnGenerate" class="btn primary">生成地形</button>
+    <button id="btnUndo" class="btn" disabled>撤销</button>
+    <button id="btnRedo" class="btn" disabled>重做</button>
+    <button id="btnReset" class="btn">重置</button>
+    <button id="btnExport" class="btn">导出 PNG</button>
+  </div>
+</header>
+
+<main id="stage">
+  <canvas id="cv"></canvas>
+  <div class="legend" id="legend">
+    <div class="legend-title">图例 (m)</div>
+    <canvas id="legendCv"></canvas>
+  </div>
+  <div id="propPanel" class="proppanel hidden"></div>
+  <div class="hint" id="hint">单指/鼠标绘制 · 双指缩放平移 · 顶栏切换：地形 / 风场 / 洋流 / 气候</div>
+</main>
+
+<footer id="dock">
+  <div id="modeBar" class="modebar hidden"></div>
+  <div id="terrainBar" class="toolbar">
+    <div class="tools" id="tools">
+      <button class="tool active" data-tool="raise">抬升</button>
+      <button class="tool" data-tool="lower">下切</button>
+      <button class="tool" data-tool="smooth">平滑</button>
+      <button class="tool" data-tool="pan">平移</button>
+    </div>
+    <div class="sliders">
+      <label>笔刷 <input type="range" id="brushSize" min="1" max="14" step="0.5" value="5" /></label>
+      <label>强度 <input type="range" id="brushStr" min="1" max="60" step="1" value="14" /><output id="brushStrVal">14 m</output></label>
+      <label class="chk"><input type="checkbox" id="showContours" checked />等高线</label>
+      <label>画布比例
+        <select id="aspect">
+          <option value="1,1" selected>1:1</option>
+          <option value="4,3">4:3</option>
+          <option value="3,4">3:4</option>
+          <option value="16,9">16:9</option>
+          <option value="9,16">9:16</option>
+          <option value="3,2">3:2</option>
+          <option value="2,3">2:3</option>
+        </select>
+      </label>
+      <label>等高距 <input type="number" id="interval" min="1" max="100" value="10" /> m</label>
+      <div class="zoomers">
+        <button class="btn sm" id="zoomOut">−</button>
+        <button class="btn sm" id="zoomIn">＋</button>
+        <button class="btn sm" id="btnFit">适配</button>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- 生成地形面板 -->
+<div class="backdrop hidden" id="genBackdrop"></div>
+<div class="sheet hidden" id="genSheet">
+  <h3>生成地形</h3>
+  <div class="field">
+    <span class="fl">地貌类型</span>
+    <div class="seg" id="genType">
+      <button data-type="island" class="active">岛屿</button>
+      <button data-type="continent">大陆</button>
+      <button data-type="archipelago">群岛</button>
+      <button data-type="mountain">山地</button>
+      <button data-type="world">全球大陆</button>
+    </div>
+  </div>
+  <div class="field"><span class="fl">海洋占比 <output id="gSeaO">45%</output></span><input type="range" id="gSea" min="5" max="90" value="45" /></div>
+  <div class="field"><span class="fl">地形起伏 <output id="gReliefO">220 m</output></span><input type="range" id="gRelief" min="40" max="800" step="20" value="220" /></div>
+  <div class="field"><span class="fl">特征尺度 <output id="gScaleO">45</output></span><input type="range" id="gScale" min="12" max="120" value="45" /></div>
+  <div class="field seedrow">
+    <span class="fl">种子</span>
+    <input type="number" id="gSeed" value="2024" />
+    <button class="btn sm" id="gSeedRnd">随机</button>
+  </div>
+  <div class="sheet-actions">
+    <button class="btn" id="gCancel">取消</button>
+    <button class="btn primary" id="gApply">生成</button>
+  </div>
+</div>
+
+<!-- 首屏引导 #6 -->
+<div id="onboard" class="hidden">
+  <div class="onboard-card">
+    <div class="onboard-head"><span class="logo">◣◢</span><h2>欢迎使用等高线工坊</h2></div>
+    <div class="onboard-body">
+      <div class="onboard-step"><span class="num">1</span><div><strong>地形模式</strong>用抬升/下切笔刷雕刻等高线，或「生成地形」一键创建。初始为 -1m 海洋。</div></div>
+      <div class="onboard-step"><span class="num">2</span><div><strong>风场模式</strong>绘制赤道、拖动风带边界，或用箭头/涡旋/笔刷编辑局部风场。</div></div>
+      <div class="onboard-step"><span class="num">3</span><div><strong>洋流模式</strong>绘制暖/寒流曲线，遇陆地自动阻断。「参数设置」可调全局物理参数。</div></div>
+      <div class="onboard-step"><span class="num">4</span><div><strong>气候模式</strong>查看温度/降水/柯本气候类型，与地形、风场、洋流实时联动。</div></div>
+      <div class="onboard-step"><span class="num">5</span><div><strong>手势</strong>单指绘制 · 双指缩放平移 · 支持撤销/重做与导出 PNG。</div></div>
+    </div>
+    <div class="onboard-actions">
+      <button class="btn primary" id="onboardStart">开始使用</button>
+    </div>
+  </div>
+</div>
+
+<script src="history.js?v=14"></script>
+<script src="app.js?v=14"></script>
+<script src="layers.js?v=14"></script>
+</body>
+</html>
