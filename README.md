@@ -43,29 +43,6 @@ node build-single.mjs
 3. 调整海洋占比、地形起伏、特征尺度
 4. 点击 **「生成」**
 
-## 📦 部署
-
-### Netlify（推荐）
-
-**方式 1：拖拽部署**
-
-1. 访问 https://app.netlify.com/drop
-2. 把整个项目文件夹拖进浏览器
-3. 几秒后获得公开 URL
-
-**方式 2：Git 持续部署**
-
-1. 将代码推送到 GitHub
-2. Netlify → Add new site → Import from Git
-3. 构建命令留空，发布目录设为 `/`
-4. 每次 `git push` 自动重新发布
-
-### GitHub Pages
-
-1. 将代码推送到 GitHub 仓库
-2. Settings → Pages → Source: `main` / `/ (root)`
-3. 访问 `https://<username>.github.io/<repo>/`
-
 ## 🏗️ 构建脚本
 
 ```bash
