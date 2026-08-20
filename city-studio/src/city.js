@@ -103,9 +103,9 @@
       const a = centerIdx, bIdx = i + 1;
       if (bIdx < nodes.length) {
         const dx = nodes[bIdx].x - center.x, dy = nodes[bIdx].y - center.y;
-        const len = Math.hypot(dx, dy);
         // 沿干道再细分成 2~3 段次干道
         const segs = 2 + Math.floor(Math.random() * 2);
+        const ang = Math.atan2(dy, dx); // 该干道的放射方向
         for (let s = 1; s <= segs; s++) {
           const t = s / (segs + 1);
           const px = center.x + dx * t + (Math.random() - 0.5) * 20;
@@ -429,16 +429,16 @@
         ports.push({ x: c.x - 4, y, type: 'port', name: i === 1 ? '中心港' : (i === 0 ? '北港' : '南港') });
       }
       // 机场：内陆离岸不远的平原
-      ports.push({ x: city.cx - 80, y: city.cy - 60, type: 'airport', name: '国际机场' });
+      ports.push({ x: city.x - 80, y: city.y - 60, type: 'airport', name: '国际机场' });
     } else if (terrain.rivers && terrain.rivers.main) {
       // 沿江：在主江两端
       const m = terrain.rivers.main;
       ports.push({ x: m[0].x, y: m[0].y, type: 'port', name: '上游港' });
       ports.push({ x: m[m.length - 1].x, y: m[m.length - 1].y, type: 'port', name: '下游港' });
-      ports.push({ x: city.cx - 60, y: city.cy - 60, type: 'airport', name: '机场' });
+      ports.push({ x: city.x - 60, y: city.y - 60, type: 'airport', name: '机场' });
     } else {
       // 内陆：仅机场
-      ports.push({ x: city.cx - 60, y: city.cy - 60, type: 'airport', name: '机场' });
+      ports.push({ x: city.x - 60, y: city.y - 60, type: 'airport', name: '机场' });
     }
     return ports;
   }

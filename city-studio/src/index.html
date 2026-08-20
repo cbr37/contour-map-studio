@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="城镇生成器 City Studio · 程序化生成类谷歌地图风格的城市地图">
+<title>城镇生成器 · City Studio</title>
+<link rel="stylesheet" href="style.css?v=100" />
+<style>
+  /* 少量页面级补充样式（cs- 前缀，保持与主样式表一致） */
+  .cs-hide{display:none !important;}
+  .cs-onboard-card h4{margin:14px 0 6px; font-size:12px; font-weight:600; color:var(--cs-muted); letter-spacing:.6px; text-transform:uppercase;}
+  .cs-field input[type=number]{width:110px;}
+  .cs-toast{
+    position:fixed; left:50%; bottom:76px; transform:translateX(-50%) translateY(8px);
+    background:#202124; color:#fff; font-size:13px; padding:10px 18px; border-radius:8px;
+    box-shadow:var(--cs-sh3); opacity:0; pointer-events:none; z-index:99;
+    max-width:min(90vw, 520px); text-align:center;
+    transition:opacity .25s, transform .25s;
+  }
+  .cs-toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<!-- 顶栏（Material App Bar） -->
+<header class="cs-topbar">
+  <div class="cs-brand"><span class="cs-logo">◣◢</span>City Studio</div>
+  <nav class="cs-modes" id="modes">
+    <button class="cs-mode active" data-layer="contour">等高线</button>
+    <button class="cs-mode" data-layer="population">人口</button>
+    <button class="cs-mode" data-layer="transport">交通</button>
+  </nav>
+  <div class="cs-stats" id="stats">—</div>
+  <div class="cs-top-actions">
+    <button class="cs-btn" id="btnGen">生成 ▾</button>
+    <button class="cs-btn" id="btnExport">导出 PNG</button>
+  </div>
+</header>
+
+<!-- 地图舞台 -->
+<main class="cs-stage" id="stage">
+  <canvas class="cs-cv" id="cv"></canvas>
+  <div class="cs-hint" id="hint">拖拽平移 · 滚轮缩放 · 悬停查看详情</div>
+  <div class="cs-legend" id="legend"></div>
+  <div class="cs-fab-group">
+    <button class="cs-fab" id="fabCenter" title="回到城市中心">🎯</button>
+    <button class="cs-fab" id="fabRegen" title="换个种子重新生成">🎲</button>
+    <button class="cs-fab" id="fabShot" title="导出 PNG">📷</button>
+  </div>
+</main>
+
+<!-- 底部工具栏 -->
+<footer class="cs-dock">
+  <div class="cs-toolbar">
+    <button class="cs-btn sm" id="btnUndo" title="撤销（Ctrl+Z）">↩ 撤销</button>
+    <button class="cs-btn sm" id="btnRedo" title="重做（Ctrl+Y）">↪ 重做</button>
+    <div class="cs-stats" id="info" style="text-align:left">—</div>
+    <div class="cs-zoomers">
+      <button class="cs-btn sm" id="btnZoomOut" title="缩小">−</button>
+      <button class="cs-btn sm" id="btnZoomIn" title="放大">＋</button>
+      <button class="cs-btn sm" id="btnFit" title="适配视图">适配</button>
+    </div>
+  </div>
+</footer>
+
+<!-- 生成面板（Bottom Sheet） -->
+<div class="cs-backdrop hidden" id="backdrop"></div>
+<section class="cs-sheet hidden" id="genSheet">
+  <h3>生成城市</h3>
+  <h4>城市类型</h4>
+  <div class="cs-choices" id="sheetTypes"></div>
+  <h4>城市规模</h4>
+  <div class="cs-choices cs-4" id="sheetSizes"></div>
+  <div class="cs-field">
+    <div class="cs-fl"><span>随机种子</span><output id="seedOut">1–999999</output></div>
+    <div class="cs-row">
+      <input type="number" id="seedInput" min="1" max="999999" value="1">
+      <button class="cs-btn sm" id="btnSeedRnd">🎲 随机</button>
+    </div>
+  </div>
+  <div class="cs-sheet-actions">
+    <button class="cs-btn" id="btnSheetClose">取消</button>
+    <button class="cs-btn primary" id="btnSheetGen">生成城市</button>
+  </div>
+</section>
+
+<!-- 首屏引导 -->
+<div class="cs-onboard hidden" id="onboard">
+  <div class="cs-onboard-card">
+    <div class="cs-onboard-head"><span class="cs-logo">◣◢</span><h2>城镇生成器</h2></div>
+    <div class="cs-onboard-body">
+      一键程序化生成<strong>类谷歌地图</strong>风格的城市鸟瞰图：
+      选择城市类型与规模，即可在<strong>等高线 / 人口 / 交通</strong>三种视图间切换。
+    </div>
+    <div id="obStep1">
+      <h4>第一步 · 选择城市类型</h4>
+      <div class="cs-choices" id="obTypes"></div>
+    </div>
+    <div id="obStep2" class="cs-hide">
+      <h4>第二步 · 选择城市规模</h4>
+      <div class="cs-choices cs-4" id="obSizes"></div>
+    </div>
+    <div class="cs-onboard-actions">
+      <button class="cs-btn" id="obBack">上一步</button>
+      <button class="cs-btn primary" id="obNext">下一步</button>
+    </div>
+  </div>
+</div>
+
+<script src="history.js?v=100"></script>
+<script src="terrain.js?v=100"></script>
+<script src="city.js?v=100"></script>
+<script src="layers.js?v=100"></script>
+<script src="app.js?v=100"></script>
+</body>
+</html>

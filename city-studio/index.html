@@ -1,0 +1,2080 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="城镇生成器 City Studio · 程序化生成类谷歌地图风格的城市地图">
+<title>城镇生成器 · City Studio</title>
+<style>
+/* =========================================================
+ * City Studio · Material 风格 UI（类谷歌地图）
+ * 所有类名以 cs- 前缀，避免与等高线工坊冲突
+ * 浅色 chrome + 深色地图舞台 · 卡片化面板 · 蓝色主调
+ * ========================================================= */
+:root{
+  --cs-bg:#f1f3f4; --cs-surface:#ffffff; --cs-surface-2:#f8f9fa; --cs-surface-3:#eef0f3;
+  --cs-line:#dadce0; --cs-line-soft:#eaedf0;
+  --cs-text:#202124; --cs-muted:#5f6368; --cs-muted-2:#80868b;
+  --cs-accent:#1a73e8; --cs-accent-hover:#1765cc; --cs-accent-text:#ffffff;
+  --cs-accent-soft:#e8f0fe; --cs-accent-soft-text:#174ea6;
+  --cs-warn:#d93025; --cs-warn-soft:#fce8e6; --cs-ok:#1e8e3e;
+  --cs-stage-bg:#0d1526;
+  --cs-water-deep:#0e2a47; --cs-water-mid:#1f4a7a; --cs-water-shallow:#3a7bb5;
+  --cs-land-1:#e9e3cf; --cs-land-2:#cfd9b4; --cs-land-3:#aacb95;
+  --cs-road-major:#fcd34d; --cs-road-minor:#fefce8;
+  --cs-metro-1:#e11d48; --cs-metro-2:#2563eb; --cs-metro-3:#16a34a; --cs-metro-4:#f59e0b; --cs-metro-5:#9333ea;
+  --cs-sh1:0 1px 2px rgba(60,64,67,.10),0 1px 3px rgba(60,64,67,.12);
+  --cs-sh2:0 2px 6px rgba(60,64,67,.12),0 4px 12px rgba(60,64,67,.10);
+  --cs-sh3:0 6px 16px rgba(60,64,67,.16),0 10px 28px rgba(60,64,67,.14);
+  --cs-r:14px; --cs-r-sm:10px; --cs-r-xs:8px;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{
+  margin:0;
+  font-family:"Google Sans",system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--cs-bg); color:var(--cs-text);
+  display:flex; flex-direction:column;
+  height:100dvh; overflow:hidden;
+  overscroll-behavior:none; user-select:none; -webkit-user-select:none;
+  font-size:14px; -webkit-font-smoothing:antialiased;
+}
+
+/* ---------- 顶栏 ---------- */
+.cs-topbar{
+  display:flex; align-items:center; gap:12px; padding:0 16px;
+  background:var(--cs-surface); border-bottom:1px solid var(--cs-line-soft);
+  box-shadow:var(--cs-sh1); z-index:10; flex-wrap:wrap; min-height:56px;
+}
+.cs-brand{font-weight:500; font-size:18px; letter-spacing:.2px; white-space:nowrap; color:var(--cs-text); display:flex; align-items:center;}
+.cs-logo{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:32px; height:32px; margin-right:12px; border-radius:9px;
+  background:linear-gradient(135deg,#4285f4,#1a73e8); color:#fff;
+  font-size:13px; font-weight:700; letter-spacing:-1px; box-shadow:var(--cs-sh1);
+}
+.cs-modes{display:flex; gap:2px; align-items:center; margin-left:8px;}
+.cs-mode{
+  background:transparent; color:var(--cs-muted); border:none; border-bottom:3px solid transparent;
+  border-radius:0; padding:14px 16px; font-size:14px; font-weight:500; cursor:pointer;
+  transition:color .15s, background .15s;
+}
+.cs-mode:hover{color:var(--cs-text); background:var(--cs-surface-2);}
+.cs-mode.active{color:var(--cs-accent); border-bottom-color:var(--cs-accent);}
+
+.cs-stats{flex:1; min-width:120px; color:var(--cs-muted); font-size:12px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;}
+.cs-top-actions{display:flex; gap:8px; align-items:center;}
+
+/* ---------- 按钮 ---------- */
+.cs-btn{
+  background:var(--cs-surface); color:var(--cs-text); border:1px solid var(--cs-line);
+  border-radius:var(--cs-r-xs); padding:8px 16px; font-size:14px; font-weight:500; cursor:pointer;
+  transition:background .15s, box-shadow .15s, border-color .15s; white-space:nowrap;
+}
+.cs-btn:hover{background:var(--cs-surface-3); box-shadow:var(--cs-sh1);}
+.cs-btn:active{background:var(--cs-surface-2);}
+.cs-btn:disabled{opacity:.38; cursor:default; box-shadow:none; background:var(--cs-surface-2);}
+.cs-btn.primary{background:var(--cs-accent); border-color:var(--cs-accent); color:var(--cs-accent-text); box-shadow:var(--cs-sh1);}
+.cs-btn.primary:hover{background:var(--cs-accent-hover); border-color:var(--cs-accent-hover); box-shadow:var(--cs-sh2);}
+.cs-btn.sm{padding:6px 12px; font-size:13px;}
+
+/* ---------- 画布区 ---------- */
+.cs-stage{position:relative; flex:1; min-height:0; background:var(--cs-stage-bg);}
+.cs-cv{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; -webkit-touch-callout:none;}
+.cs-cv.panning{cursor:grabbing;}
+
+/* 图例（浮动卡片） */
+.cs-legend{
+  position:absolute; left:12px; bottom:12px; background:var(--cs-surface);
+  border:1px solid var(--cs-line-soft); border-radius:var(--cs-r-sm); padding:8px 10px;
+  box-shadow:var(--cs-sh2); pointer-events:none; max-width:160px;
+}
+.cs-legend-title{font-size:11px; color:var(--cs-muted); margin-bottom:4px; font-weight:500; letter-spacing:.3px;}
+.cs-legend-row{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--cs-text); margin-top:2px;}
+.cs-legend-sw{width:14px; height:10px; border-radius:2px; border:1px solid rgba(0,0,0,.1);}
+
+/* 顶部提示气泡 */
+.cs-hint{
+  position:absolute; top:12px; left:50%; transform:translateX(-50%);
+  background:var(--cs-surface); border:1px solid var(--cs-line-soft); padding:8px 16px;
+  border-radius:999px; font-size:12px; color:var(--cs-muted); pointer-events:none; white-space:nowrap;
+  box-shadow:var(--cs-sh2); animation:cshintfade 1s 7s forwards;
+}
+@keyframes cshintfade{to{opacity:0; visibility:hidden;}}
+
+/* ---------- 浮动按钮组 ---------- */
+.cs-fab-group{
+  position:absolute; right:12px; top:12px; display:flex; flex-direction:column; gap:8px; z-index:5;
+}
+.cs-fab{
+  width:44px; height:44px; border-radius:50%; background:var(--cs-surface);
+  border:1px solid var(--cs-line-soft); box-shadow:var(--cs-sh2);
+  display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:18px;
+  transition:background .15s, box-shadow .15s;
+}
+.cs-fab:hover{background:var(--cs-surface-3); box-shadow:var(--cs-sh3);}
+.cs-fab.primary{background:var(--cs-accent); color:#fff; border-color:var(--cs-accent);}
+
+/* ---------- 底栏 ---------- */
+.cs-dock{background:var(--cs-surface); border-top:1px solid var(--cs-line-soft); box-shadow:0 -1px 3px rgba(60,64,67,.08);}
+.cs-toolbar{display:flex; align-items:center; gap:14px; padding:10px 16px; flex-wrap:wrap;}
+.cs-toolbar .cs-zoomers{display:flex; gap:6px; margin-left:auto;}
+
+/* ---------- 通用面板（Bottom Sheet 风格） ---------- */
+.cs-backdrop{
+  position:fixed; inset:0; background:rgba(32,33,36,.36); z-index:50;
+  animation:csbfade .18s ease;
+}
+.cs-backdrop.hidden{display:none;}
+@keyframes csbfade{from{opacity:0;} to{opacity:1;}}
+.cs-sheet{
+  position:fixed; left:50%; bottom:24px; transform:translateX(-50%);
+  width:min(720px, calc(100% - 32px)); max-height:80vh; overflow:auto;
+  background:var(--cs-surface); border-radius:16px; box-shadow:var(--cs-sh3);
+  z-index:60; padding:18px 22px 16px; animation:csslide .22s ease;
+}
+.cs-sheet.hidden{display:none;}
+@keyframes csslide{from{transform:translate(-50%, 30px); opacity:0;} to{transform:translate(-50%, 0); opacity:1;}}
+.cs-sheet h3{margin:0 0 12px; font-size:18px; font-weight:500; color:var(--cs-text);}
+.cs-sheet h4{margin:12px 0 6px; font-size:13px; font-weight:500; color:var(--cs-muted); letter-spacing:.3px; text-transform:uppercase;}
+.cs-sheet .cs-field{margin:10px 0;}
+.cs-sheet .cs-fl{display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--cs-muted); margin-bottom:4px;}
+.cs-sheet .cs-fl output{color:var(--cs-text); font-weight:500; font-variant-numeric:tabular-nums;}
+.cs-sheet .cs-row{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+.cs-sheet input[type=range]{width:100%;}
+.cs-sheet input[type=number], .cs-sheet input[type=text], .cs-sheet select{
+  padding:6px 10px; border:1px solid var(--cs-line); border-radius:6px; font:inherit; background:var(--cs-surface);
+}
+.cs-sheet-actions{display:flex; gap:8px; justify-content:flex-end; margin-top:14px;}
+
+/* 类型 / 规模卡片 */
+.cs-choices{display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:6px;}
+.cs-choices.cs-4{grid-template-columns:repeat(4, 1fr);}
+.cs-choice{
+  border:1.5px solid var(--cs-line); border-radius:12px; padding:12px;
+  cursor:pointer; background:var(--cs-surface-2); transition:all .15s; text-align:center;
+}
+.cs-choice:hover{border-color:var(--cs-accent); background:var(--cs-accent-soft);}
+.cs-choice.active{border-color:var(--cs-accent); background:var(--cs-accent-soft); color:var(--cs-accent-soft-text);}
+.cs-choice .cs-icon{font-size:28px; line-height:1; margin-bottom:4px;}
+.cs-choice .cs-name{font-size:13px; font-weight:500;}
+.cs-choice .cs-meta{font-size:11px; color:var(--cs-muted); margin-top:2px;}
+
+/* 段控制器（基础） */
+.cs-seg{display:inline-flex; border:1px solid var(--cs-line); border-radius:999px; overflow:hidden; background:var(--cs-surface-2);}
+.cs-seg button{background:transparent; border:none; padding:6px 14px; font-size:13px; cursor:pointer; color:var(--cs-muted);}
+.cs-seg button.active{background:var(--cs-accent); color:#fff;}
+
+/* ---------- 首屏引导 ---------- */
+.cs-onboard{
+  position:fixed; inset:0; background:linear-gradient(135deg, rgba(26,115,232,.08), rgba(66,133,244,.18));
+  z-index:80; display:flex; align-items:center; justify-content:center; padding:20px;
+}
+.cs-onboard.hidden{display:none;}
+.cs-onboard-card{
+  background:var(--cs-surface); border-radius:20px; padding:28px 32px; max-width:560px; width:100%;
+  box-shadow:var(--cs-sh3); animation:csslide .25s ease;
+}
+.cs-onboard-head{display:flex; align-items:center; gap:10px; margin-bottom:8px;}
+.cs-onboard-head h2{margin:0; font-size:22px; font-weight:500;}
+.cs-onboard-body{color:var(--cs-muted); font-size:13px; line-height:1.6; margin:8px 0 18px;}
+.cs-onboard-body strong{color:var(--cs-text);}
+.cs-onboard-actions{display:flex; gap:8px; justify-content:flex-end;}
+
+/* 移动端 */
+@media (max-width: 720px) {
+  .cs-topbar{padding:0 10px; gap:6px;}
+  .cs-mode{padding:10px 8px; font-size:13px;}
+  .cs-brand{font-size:15px;}
+  .cs-toolbar{padding:8px 10px; gap:8px;}
+  .cs-sheet{width:calc(100% - 16px); left:8px; transform:none; bottom:8px; padding:14px;}
+  .cs-choices{grid-template-columns:1fr;}
+  .cs-choices.cs-4{grid-template-columns:1fr 1fr;}
+}
+
+</style>
+<style>
+  /* 少量页面级补充样式（cs- 前缀，保持与主样式表一致） */
+  .cs-hide{display:none !important;}
+  .cs-onboard-card h4{margin:14px 0 6px; font-size:12px; font-weight:600; color:var(--cs-muted); letter-spacing:.6px; text-transform:uppercase;}
+  .cs-field input[type=number]{width:110px;}
+  .cs-toast{
+    position:fixed; left:50%; bottom:76px; transform:translateX(-50%) translateY(8px);
+    background:#202124; color:#fff; font-size:13px; padding:10px 18px; border-radius:8px;
+    box-shadow:var(--cs-sh3); opacity:0; pointer-events:none; z-index:99;
+    max-width:min(90vw, 520px); text-align:center;
+    transition:opacity .25s, transform .25s;
+  }
+  .cs-toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<!-- 顶栏（Material App Bar） -->
+<header class="cs-topbar">
+  <div class="cs-brand"><span class="cs-logo">◣◢</span>City Studio</div>
+  <nav class="cs-modes" id="modes">
+    <button class="cs-mode active" data-layer="contour">等高线</button>
+    <button class="cs-mode" data-layer="population">人口</button>
+    <button class="cs-mode" data-layer="transport">交通</button>
+  </nav>
+  <div class="cs-stats" id="stats">—</div>
+  <div class="cs-top-actions">
+    <button class="cs-btn" id="btnGen">生成 ▾</button>
+    <button class="cs-btn" id="btnExport">导出 PNG</button>
+  </div>
+</header>
+
+<!-- 地图舞台 -->
+<main class="cs-stage" id="stage">
+  <canvas class="cs-cv" id="cv"></canvas>
+  <div class="cs-hint" id="hint">拖拽平移 · 滚轮缩放 · 悬停查看详情</div>
+  <div class="cs-legend" id="legend"></div>
+  <div class="cs-fab-group">
+    <button class="cs-fab" id="fabCenter" title="回到城市中心">🎯</button>
+    <button class="cs-fab" id="fabRegen" title="换个种子重新生成">🎲</button>
+    <button class="cs-fab" id="fabShot" title="导出 PNG">📷</button>
+  </div>
+</main>
+
+<!-- 底部工具栏 -->
+<footer class="cs-dock">
+  <div class="cs-toolbar">
+    <button class="cs-btn sm" id="btnUndo" title="撤销（Ctrl+Z）">↩ 撤销</button>
+    <button class="cs-btn sm" id="btnRedo" title="重做（Ctrl+Y）">↪ 重做</button>
+    <div class="cs-stats" id="info" style="text-align:left">—</div>
+    <div class="cs-zoomers">
+      <button class="cs-btn sm" id="btnZoomOut" title="缩小">−</button>
+      <button class="cs-btn sm" id="btnZoomIn" title="放大">＋</button>
+      <button class="cs-btn sm" id="btnFit" title="适配视图">适配</button>
+    </div>
+  </div>
+</footer>
+
+<!-- 生成面板（Bottom Sheet） -->
+<div class="cs-backdrop hidden" id="backdrop"></div>
+<section class="cs-sheet hidden" id="genSheet">
+  <h3>生成城市</h3>
+  <h4>城市类型</h4>
+  <div class="cs-choices" id="sheetTypes"></div>
+  <h4>城市规模</h4>
+  <div class="cs-choices cs-4" id="sheetSizes"></div>
+  <div class="cs-field">
+    <div class="cs-fl"><span>随机种子</span><output id="seedOut">1–999999</output></div>
+    <div class="cs-row">
+      <input type="number" id="seedInput" min="1" max="999999" value="1">
+      <button class="cs-btn sm" id="btnSeedRnd">🎲 随机</button>
+    </div>
+  </div>
+  <div class="cs-sheet-actions">
+    <button class="cs-btn" id="btnSheetClose">取消</button>
+    <button class="cs-btn primary" id="btnSheetGen">生成城市</button>
+  </div>
+</section>
+
+<!-- 首屏引导 -->
+<div class="cs-onboard hidden" id="onboard">
+  <div class="cs-onboard-card">
+    <div class="cs-onboard-head"><span class="cs-logo">◣◢</span><h2>城镇生成器</h2></div>
+    <div class="cs-onboard-body">
+      一键程序化生成<strong>类谷歌地图</strong>风格的城市鸟瞰图：
+      选择城市类型与规模，即可在<strong>等高线 / 人口 / 交通</strong>三种视图间切换。
+    </div>
+    <div id="obStep1">
+      <h4>第一步 · 选择城市类型</h4>
+      <div class="cs-choices" id="obTypes"></div>
+    </div>
+    <div id="obStep2" class="cs-hide">
+      <h4>第二步 · 选择城市规模</h4>
+      <div class="cs-choices cs-4" id="obSizes"></div>
+    </div>
+    <div class="cs-onboard-actions">
+      <button class="cs-btn" id="obBack">上一步</button>
+      <button class="cs-btn primary" id="obNext">下一步</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ==== history.js ==== */
+'use strict';
+/* =========================================================
+ * City Studio · 撤销 / 重做（自包含，不引用任何外部文件）
+ * 快照 = 一次城市生成的参数（类型 / 规模 / 种子）。
+ * 视图（缩放/平移）不入栈：重新生成时保留当前视图。
+ * 命名空间：window.CityStudio.History
+ * ========================================================= */
+(function (NS) {
+  'use strict';
+
+  const History = {
+    stack: [],   // [{type, size, seed}]
+    idx: -1,     // 当前栈顶指针
+    LIMIT: 50,   // 快照上限（超出丢弃最旧的）
+
+    /** 压入快照；与当前快照相同则忽略（去抖） */
+    push(snap) {
+      const cur = this.stack[this.idx];
+      if (cur && cur.type === snap.type && cur.size === snap.size && cur.seed === snap.seed) return;
+      this.stack.length = this.idx + 1;              // 截断 redo 分支
+      this.stack.push({ type: snap.type, size: snap.size, seed: snap.seed });
+      if (this.stack.length > this.LIMIT) this.stack.shift();
+      this.idx = this.stack.length - 1;
+    },
+
+    /** 返回上一步快照；无则 null */
+    undo() {
+      if (this.idx > 0) { this.idx--; return { ...this.stack[this.idx] }; }
+      return null;
+    },
+
+    /** 返回下一步快照；无则 null */
+    redo() {
+      if (this.idx < this.stack.length - 1) { this.idx++; return { ...this.stack[this.idx] }; }
+      return null;
+    },
+
+    canUndo() { return this.idx > 0; },
+    canRedo() { return this.idx < this.stack.length - 1; },
+    count() { return this.stack.length; },
+
+    clear() { this.stack = []; this.idx = -1; },
+  };
+
+  NS.History = History;
+})(window.CityStudio = window.CityStudio || {});
+
+</script>
+<script>
+/* ==== terrain.js ==== */
+'use strict';
+/* =========================================================
+ * City Studio · 地形生成（自包含，不引用任何外部文件）
+ * - 自实现 mulberry32 / Perlin / fBm
+ * - 三类地形：inland / river / coast
+ * - 输出统一 Float32Array 高度场（米）+ 静态元数据
+ * 命名空间：所有符号挂在 window.CityStudio.Terrain
+ * ========================================================= */
+
+(function (NS) {
+  'use strict';
+  const T = {};
+
+  /* ---------------- 工具 ---------------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function makePerlin(seed) {
+    const rng = mulberry32(seed >>> 0);
+    const perm = [...Array(256).keys()];
+    for (let i = 255; i > 0; i--) { const j = (rng() * (i + 1)) | 0; [perm[i], perm[j]] = [perm[j], perm[i]]; }
+    const p = new Uint8Array(512);
+    for (let i = 0; i < 512; i++) p[i] = perm[i & 255];
+    const G = [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]];
+    const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+    const g = (h, x, y) => { const v = G[h & 7]; return v[0] * x + v[1] * y; };
+    return function (x, y) {
+      const X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+      x -= Math.floor(x); y -= Math.floor(y);
+      const u = fade(x), v = fade(y);
+      const a = p[X] + Y, b = p[X + 1] + Y;
+      return (g(p[a], x, y) + (g(p[b], x - 1, y) - g(p[a], x, y)) * u +
+        (g(p[a + 1], x, y - 1) - g(p[a], x, y)) * v +
+        (g(p[a], x, y) - g(p[b], x - 1, y) - g(p[a + 1], x, y - 1) + g(p[b + 1], x - 1, y - 1)) * u * v);
+    };
+  }
+  function fbm(n, x, y, oct) {
+    let a = 1, f = 1, s = 0, norm = 0;
+    for (let i = 0; i < oct; i++) { s += a * n(x * f, y * f); norm += a; a *= 0.5; f *= 2; }
+    return s / norm;
+  }
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+  /* ---------------- 尺寸档（与计划 1.4 对齐） ---------------- */
+  const SIZE_PRESETS = {
+    town:    { GW: 160, GH: 160, cellMeters: 5,  area: 4,   popCap: 80000,     roads: 2, metro: 0 },
+    medium:  { GW: 240, GH: 240, cellMeters: 8,  area: 25,  popCap: 800000,    roads: 3, metro: 2 },
+    large:   { GW: 320, GH: 320, cellMeters: 12, area: 100, popCap: 6000000,   roads: 4, metro: 3 },
+    mega:    { GW: 400, GH: 400, cellMeters: 18, area: 400, popCap: 30000000,  roads: 5, metro: 5 },
+  };
+
+  /* ---------------- 内陆地形 ---------------- */
+  function generateInland(GW, GH, seed) {
+    const heights = new Float32Array(GW * GH);
+    const noise = makePerlin(seed);
+    const cx = GW / 2, cy = GH / 2;
+    const rad = Math.min(cx, cy);
+    const f = 1 / 38;
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const bx = (x - cx) * f, by = (y - cy) * f;
+        const d = Math.hypot(x - cx, y - cy) / rad;
+        let n = fbm(noise, bx, by, 5);
+        // 中心平原 + 边缘山脉
+        const fall = clamp(1.05 - d * d * 0.55, 0.3, 1);
+        n = n * fall + (fall - 1) * 0.4;
+        // 边缘加山
+        if (d > 0.65) n += (d - 0.65) * 0.9;
+        heights[y * GW + x] = n;
+      }
+    }
+    return { heights, waterPct: 0.04, seaMask: makeInlandLake(GW, GH, heights, seed) };
+  }
+  function makeInlandLake(GW, GH, heights, seed) {
+    // 中心偏一侧挖一个湖（h<0）
+    const mask = new Uint8Array(GW * GH);
+    const rng = mulberry32((seed + 7) >>> 0);
+    const cx = GW * (0.5 + (rng() - 0.5) * 0.3);
+    const cy = GH * (0.5 + (rng() - 0.5) * 0.3);
+    const r = Math.min(GW, GH) * 0.12;
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d < r) {
+          heights[y * GW + x] -= (1 - d / r) * 80;
+          mask[y * GW + x] = 1;
+        }
+      }
+    }
+    return mask;
+  }
+
+  /* ---------------- 沿江地形 ---------------- */
+  function generateRiver(GW, GH, seed) {
+    const heights = new Float32Array(GW * GH);
+    const noise = makePerlin(seed);
+    const noise2 = makePerlin((seed + 0x12345) >>> 0);
+    const cx = GW / 2, cy = GH / 2;
+    const rad = Math.min(cx, cy);
+    const f = 1 / 40;
+
+    // 主江：自西向东，中段略呈 S 形
+    const mainRiver = []; // [{x,y,w}]
+    const segs = 80;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const x = t * GW;
+      // 用正弦扰动让江弯一下
+      const y = cy + Math.sin(t * Math.PI * 2.0) * GH * 0.18 + (noise2(t * 3, 0.5)) * GH * 0.12;
+      const w = GW * 0.04 + Math.abs(noise2(t * 5, 1.7)) * GW * 0.04;
+      mainRiver.push({ x, y, w });
+    }
+    // 支流：从主江第 25 / 55 处分叉，向北 / 南绕
+    const branchStarts = [Math.floor(segs * 0.3), Math.floor(segs * 0.65)];
+    const branches = branchStarts.map(idx => {
+      const start = mainRiver[idx];
+      const dir = idx === branchStarts[0] ? -1 : 1;
+      const pts = [start];
+      let cx2 = start.x + GW * 0.15, cy2 = start.y + dir * GH * 0.15;
+      for (let i = 1; i <= 18; i++) {
+        const t = i / 18;
+        pts.push({
+          x: lerp(start.x, cx2, t) + noise2(t * 4, idx) * 30,
+          y: lerp(start.y, cy2, t) + noise2(t * 4, idx + 1) * 30,
+          w: GW * 0.018,
+        });
+      }
+      return pts;
+    });
+
+    // 距离最近河流的最小距离（用于高度衰减）
+    const riverField = new Float32Array(GW * GH); // 0..1
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        let dMin = Infinity;
+        for (let i = 0; i < mainRiver.length - 1; i++) {
+          const a = mainRiver[i], b = mainRiver[i + 1];
+          const d = distToSeg(x, y, a.x, a.y, b.x, b.y);
+          if (d < dMin) dMin = d;
+        }
+        for (const br of branches) {
+          for (let i = 0; i < br.length - 1; i++) {
+            const d = distToSeg(x, y, br[i].x, br[i].y, br[i + 1].x, br[i + 1].y);
+            if (d < dMin) dMin = d;
+          }
+        }
+        riverField[y * GW + x] = dMin;
+      }
+    }
+    // 归一化
+    let maxD = 0;
+    for (let i = 0; i < riverField.length; i++) if (riverField[i] > maxD) maxD = riverField[i];
+    for (let i = 0; i < riverField.length; i++) riverField[i] /= maxD;
+
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const bx = (x - cx) * f, by = (y - cy) * f;
+        const d = Math.hypot(x - cx, y - cy) / rad;
+        let n = fbm(noise, bx, by, 5);
+        // 距江越远越高
+        const riverH = clamp(1 - riverField[y * GW + x] * 1.4, 0, 1);
+        n = n * (0.4 + 0.9 * riverH) + (riverH - 0.5) * 0.3;
+        // 边缘降一些
+        const fall = clamp(1.1 - d * d * 0.4, 0.4, 1);
+        n *= fall;
+        heights[y * GW + x] = n;
+      }
+    }
+    // 把江的路径强制压到 -80m 以下
+    const seaMask = new Uint8Array(GW * GH);
+    stampRiver(mainRiver, heights, seaMask, -100, 1.0);
+    for (const br of branches) stampRiver(br, heights, seaMask, -40, 0.6);
+
+    return { heights, waterPct: 0.18, seaMask, rivers: { main: mainRiver, branches } };
+  }
+  function stampRiver(pts, heights, seaMask, depth, widthMul) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const steps = Math.max(2, Math.ceil(len / 4));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t;
+        const w = (a.w + (b.w - a.w) * t) * widthMul;
+        stampDisk(heights, seaMask, x, y, w, depth);
+      }
+    }
+  }
+  function stampDisk(heights, seaMask, cx, cy, r, depth) {
+    const GW = Math.sqrt(heights.length) | 0;
+    const GH = GW;
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(GW - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(GH - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d > r) continue;
+        const t = 1 - d / r;
+        const i = y * GW + x;
+        heights[i] = Math.min(heights[i], depth * t - 5);
+        if (heights[i] < 0) seaMask[i] = 1;
+      }
+    }
+  }
+  function distToSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+    const tt = clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
+    return Math.hypot(px - ax - tt * dx, py - ay - tt * dy);
+  }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  /* ---------------- 沿海地形 ---------------- */
+  function generateCoast(GW, GH, seed) {
+    const heights = new Float32Array(GW * GH);
+    const noise = makePerlin(seed);
+    const cx = GW / 2, cy = GH / 2;
+    const rad = Math.min(cx, cy);
+    const f = 1 / 40;
+    const rng = mulberry32((seed + 13) >>> 0);
+    // 海岸在右侧，海占比 30~50%
+    const seaStart = GW * (0.5 + rng() * 0.2);
+
+    for (let y = 0; y < GH; y++) {
+      for (let x = 0; x < GW; x++) {
+        const bx = (x - cx) * f, by = (y - cy) * f;
+        const d = Math.hypot(x - cx, y - cy) / rad;
+        let n = fbm(noise, bx, by, 5);
+        // 边缘衰减
+        const fall = clamp(1.1 - d * d * 0.5, 0.3, 1);
+        n *= fall;
+        heights[y * GW + x] = n;
+      }
+    }
+    // 海岸线：在 x = seaStart 附近用噪声做一点弯曲
+    const coastPts = [];
+    for (let y = 0; y < GH; y++) {
+      const wobble = noise(y * 0.05, 0.5) * 16;
+      const x = seaStart + wobble;
+      coastPts.push({ x, y });
+    }
+    // 把海压成 -100m
+    const seaMask = new Uint8Array(GW * GH);
+    for (let y = 0; y < GH; y++) {
+      const x0 = Math.max(0, Math.floor(coastPts[y].x));
+      for (let x = x0; x < GW; x++) {
+        const i = y * GW + x;
+        heights[i] = -100 - (rng() * 5);
+        seaMask[i] = 1;
+      }
+    }
+    // 把陆地缓抬到 0m 以上
+    for (let y = 0; y < GH; y++) {
+      const xL = Math.floor(coastPts[y].x) - 1;
+      for (let x = 0; x <= xL; x++) {
+        const d = xL - x;
+        if (d < 12) heights[y * GW + x] = Math.max(heights[y * GW + x], d * 0.5 - 2);
+      }
+    }
+    return { heights, waterPct: 0.42, seaMask, coastPts };
+  }
+
+  /* ---------------- 后处理：分位数定海平线 ---------------- */
+  function normalizeToSeaLevel(heights, waterPct, seaMask) {
+    // 用海掩膜为依据，0m 即海平线；陆上保持原比例
+    const landArr = [];
+    for (let i = 0; i < heights.length; i++) {
+      if (!seaMask[i]) landArr.push(heights[i]);
+    }
+    landArr.sort((a, b) => a - b);
+    if (!landArr.length) return 0;
+    const q = landArr[Math.max(0, Math.floor(landArr.length * (1 - waterPct)))];
+    // 重新缩放陆地
+    let maxH = 0, minH = Infinity;
+    for (let i = 0; i < heights.length; i++) {
+      if (!seaMask[i]) {
+        heights[i] = (heights[i] - q) * 4; // 放大 4 倍
+        if (heights[i] > maxH) maxH = heights[i];
+        if (heights[i] < minH) minH = heights[i];
+      }
+    }
+    // 限制最大高度
+    const CAP = 1400;
+    if (maxH > CAP) {
+      for (let i = 0; i < heights.length; i++) {
+        if (!seaMask[i]) heights[i] = heights[i] / maxH * CAP;
+      }
+    }
+    return q;
+  }
+
+  /* ---------------- 公共入口 ---------------- */
+  function generate(opts) {
+    const { type, size, seed } = opts;
+    const preset = SIZE_PRESETS[size] || SIZE_PRESETS.medium;
+    const GW = preset.GW, GH = preset.GH;
+    let res;
+    if (type === 'inland') res = generateInland(GW, GH, seed);
+    else if (type === 'river') res = generateRiver(GW, GH, seed);
+    else if (type === 'coast') res = generateCoast(GW, GH, seed);
+    else res = generateInland(GW, GH, seed);
+    normalizeToSeaLevel(res.heights, res.waterPct, res.seaMask);
+    return {
+      GW, GH,
+      cellMeters: preset.cellMeters,
+      area: preset.area,
+      popCap: preset.popCap,
+      roads: preset.roads,
+      metro: preset.metro,
+      heights: res.heights,
+      seaMask: res.seaMask,
+      rivers: res.rivers,
+      coastPts: res.coastPts,
+    };
+  }
+
+  T.SIZE_PRESETS = SIZE_PRESETS;
+  T.generate = generate;
+  T.clamp = clamp;
+  T.lerp = lerp;
+  T.fbm = fbm;
+  T.makePerlin = makePerlin;
+  T.mulberry32 = mulberry32;
+
+  NS.Terrain = T;
+})(window.CityStudio = window.CityStudio || {});
+
+</script>
+<script>
+/* ==== city.js ==== */
+'use strict';
+/* =========================================================
+ * City Studio · 城市生成（道路 / 分区 / 人口 / 地铁）
+ * 命名空间：window.CityStudio.City
+ *
+ * 输入：terrain.js 输出的 GW/GH/heights/seaMask/coastPts/rivers
+ * 输出：{
+ *   center: {x,y},
+ *   nodes: [{x,y,id}],
+ *   edges: [{a,b,level,bridge?}],     // level 1=主干道 2=次干道
+ *   zones: [{type,poly,center,area,popDensity}],  // type: commercial/residential/industrial/green
+ *   popCenters: [{x,y,density,zoneType}],
+ *   metroLines: [{color,path,stations:[{x,y,name}]}],
+ *   ports: [{x,y,name,type:'port'|'airport'}],
+ *   cityCenterIdx
+ * }
+ * ========================================================= */
+(function (NS) {
+  'use strict';
+  const T = NS.Terrain;
+  const C = {};
+  const clamp = T.clamp, lerp = T.lerp;
+  const RNG = (seed) => T.mulberry32(seed >>> 0);
+
+  function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
+
+  /* --------------- 工具：在地形上判断是否在陆 / 水 --------------- */
+  function isLand(terrain, x, y) {
+    const gx = Math.floor(x), gy = Math.floor(y);
+    if (gx < 0 || gy < 0 || gx >= terrain.GW || gy >= terrain.GH) return false;
+    return terrain.heights[gy * terrain.GW + gx] >= -1 && !terrain.seaMask[gy * terrain.GW + gx];
+  }
+  function heightAt(terrain, x, y) {
+    const gx = clamp(Math.floor(x), 0, terrain.GW - 1);
+    const gy = clamp(Math.floor(y), 0, terrain.GH - 1);
+    return terrain.heights[gy * terrain.GW + gx];
+  }
+
+  /* --------------- 选城市中心 --------------- */
+  function pickCityCenter(terrain, rng) {
+    const { GW, GH, seaMask, rivers, coastPts } = terrain;
+    // 候选评分 = 陆地 + 平坦度 + 离水不太近也不太远
+    let best = null, bestScore = -Infinity;
+    for (let i = 0; i < 200; i++) {
+      let x, y;
+      if (coastPts && rng() < 0.5) {
+        // 沿海：海岸线内侧最平坦
+        const py = Math.floor(rng() * GH);
+        const cx = coastPts[py] ? coastPts[py].x : GW * 0.5;
+        x = clamp(cx - GW * (0.05 + rng() * 0.15), 1, GW - 2);
+        y = py;
+      } else if (rivers && rivers.main && rng() < 0.6) {
+        // 沿江：主江中段 + 一侧 30~60%
+        const idx = Math.floor(rivers.main.length * (0.3 + rng() * 0.4));
+        const p = rivers.main[idx];
+        const side = rng() < 0.5 ? -1 : 1;
+        x = clamp(p.x + side * GW * 0.05, 1, GW - 2);
+        y = clamp(p.y + side * GH * (0.15 + rng() * 0.25), 1, GH - 2);
+      } else {
+        x = GW * (0.3 + rng() * 0.4);
+        y = GH * (0.3 + rng() * 0.4);
+      }
+      const gx = Math.floor(x), gy = Math.floor(y);
+      if (seaMask[gy * GW + gx]) continue;
+      const h = heightAt(terrain, x, y);
+      if (h < 0 || h > 400) continue;
+      // 邻域坡度
+      let slope = 0;
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++) {
+          const hh = heightAt(terrain, x + dx, y + dy);
+          slope += Math.abs(hh - h);
+        }
+      const score = -h - slope * 0.4 + (h > 5 && h < 80 ? 5 : 0);
+      if (score > bestScore) { bestScore = score; best = { x, y }; }
+    }
+    return best || { x: GW / 2, y: GH / 2 };
+  }
+
+  /* --------------- 道路网络 --------------- */
+  function buildRoads(terrain, center, roadCount) {
+    const { GW, GH, seaMask } = terrain;
+    const nodes = [];
+    const edges = [];
+    const nodeIndex = (x, y) => {
+      const key = `${Math.round(x)},${Math.round(y)}`;
+      for (let i = 0; i < nodes.length; i++) {
+        if (nodes[i].key === key) return i;
+      }
+      const id = nodes.length;
+      nodes.push({ x, y, key, id });
+      return id;
+    };
+    const centerIdx = nodeIndex(center.x, center.y);
+    // 干道：从中心向 6~8 个方向延伸，遇水绕行或终止
+    const dirCount = 7;
+    for (let i = 0; i < dirCount; i++) {
+      const ang = (i / dirCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      growRoad(center.x, center.y, ang, GW, GH, seaMask, nodes, edges, nodeIndex, 1, 0.55 + Math.random() * 0.4);
+    }
+    // 次干道：连相邻干道末端
+    for (let i = 0; i < dirCount; i++) {
+      const a = centerIdx, bIdx = i + 1;
+      if (bIdx < nodes.length) {
+        const dx = nodes[bIdx].x - center.x, dy = nodes[bIdx].y - center.y;
+        // 沿干道再细分成 2~3 段次干道
+        const segs = 2 + Math.floor(Math.random() * 2);
+        const ang = Math.atan2(dy, dx); // 该干道的放射方向
+        for (let s = 1; s <= segs; s++) {
+          const t = s / (segs + 1);
+          const px = center.x + dx * t + (Math.random() - 0.5) * 20;
+          const py = center.y + dy * t + (Math.random() - 0.5) * 20;
+          if (!isLand(terrain, px, py)) continue;
+          // 在 px,py 垂直方向发一条次干道
+          const perp = ang - Math.PI / 2;
+          growRoad(px, py, perp, GW, GH, seaMask, nodes, edges, nodeIndex, 2, 0.3 + Math.random() * 0.3, a);
+          growRoad(px, py, perp + Math.PI, GW, GH, seaMask, nodes, edges, nodeIndex, 2, 0.3 + Math.random() * 0.3, a);
+        }
+      }
+    }
+    // 在城市中心附近加一个环路
+    addRing(center.x, center.y, Math.min(GW, GH) * 0.12, GW, GH, seaMask, nodes, edges, nodeIndex, 1);
+    addRing(center.x, center.y, Math.min(GW, GH) * 0.22, GW, GH, seaMask, nodes, edges, nodeIndex, 2);
+
+    return { nodes, edges, centerIdx };
+
+    function growRoad(sx, sy, ang, GW, GH, seaMask, nodes, edges, nodeIndex, level, lengthFactor, connectTo) {
+      const stepLen = 4;
+      const maxSteps = Math.floor(Math.min(GW, GH) * lengthFactor);
+      let x = sx, y = sy;
+      let prev = connectTo != null ? connectTo : nodeIndex(x, y);
+      let bridge = false;
+      for (let s = 0; s < maxSteps; s++) {
+        const nx = x + Math.cos(ang) * stepLen + (Math.random() - 0.5) * 0.6;
+        const ny = y + Math.sin(ang) * stepLen + (Math.random() - 0.5) * 0.6;
+        if (nx < 2 || ny < 2 || nx >= GW - 2 || ny >= GH - 2) break;
+        const land = isLand(terrain, nx, ny);
+        const gx = Math.floor(nx), gy = Math.floor(ny);
+        const wasOnWater = seaMask[gy * GW + gx] || heightAt(terrain, x, y) < -1;
+        if (!land) {
+          if (!bridge) { bridge = true; } // 进入水：标记桥开始
+        } else {
+          if (bridge) { bridge = false; } // 桥结束
+        }
+        const cur = nodeIndex(nx, ny);
+        edges.push({ a: prev, b: cur, level, bridge: wasOnWater && !land ? 0 : (bridge ? 1 : 0) });
+        prev = cur;
+        x = nx; y = ny;
+      }
+    }
+  }
+  function addRing(cx, cy, r, GW, GH, seaMask, nodes, edges, nodeIndex, level) {
+    const segs = 16;
+    const idxs = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (!isLand({ GW, GH, seaMask, heights: new Float32Array(GW * GH) }, x, y)) continue;
+      idxs.push(nodeIndex(x, y));
+    }
+    for (let i = 0; i < idxs.length; i++) {
+      const a = idxs[i], b = idxs[(i + 1) % idxs.length];
+      edges.push({ a, b, level, bridge: 0 });
+    }
+  }
+
+  /* --------------- 加权 Voronoi 分区 --------------- */
+  function buildZoning(terrain, center, roads, popCap) {
+    const { GW, GH, seaMask } = terrain;
+    // 种子点：商业 2~4 个，工业 2~3 个，绿地 1~3 个，住宅兜底
+    const seeds = [];
+    // CBD：中心与 1 个副中心
+    seeds.push({ x: center.x, y: center.y, type: 'commercial', w: 1.0 });
+    const sub1 = jitter(center, GW * 0.18, GH * 0.18);
+    seeds.push({ x: sub1.x, y: sub1.y, type: 'commercial', w: 0.8 });
+    if (Math.random() < 0.7) {
+      const sub2 = jitter(center, GW * 0.25, GH * 0.25);
+      seeds.push({ x: sub2.x, y: sub2.y, type: 'commercial', w: 0.6 });
+    }
+    // 工业：城市外围 3~5 个
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.min(GW, GH) * (0.25 + Math.random() * 0.18);
+      const p = { x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r };
+      if (isLand(terrain, p.x, p.y)) seeds.push({ x: p.x, y: p.y, type: 'industrial', w: 0.6 });
+    }
+    // 绿地：1~3 个，靠外围/山地
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.min(GW, GH) * (0.2 + Math.random() * 0.2);
+      const p = { x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r };
+      if (isLand(terrain, p.x, p.y)) seeds.push({ x: p.x, y: p.y, type: 'green', w: 0.5 });
+    }
+    // 住宅：用中心与干道末端之间的"网格"撒
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.min(GW, GH) * (0.08 + Math.random() * 0.22);
+      const p = { x: center.x + Math.cos(a) * r, y: center.y + Math.sin(a) * r };
+      if (isLand(terrain, p.x, p.y)) seeds.push({ x: p.x, y: p.y, type: 'residential', w: 0.7 });
+    }
+
+    // 用道路节点作为"小区"中心
+    const cellSize = 16; // 网格大小
+    const zones = [];
+    for (let y = cellSize; y < GH - cellSize; y += cellSize) {
+      for (let x = cellSize; x < GW - cellSize; x += cellSize) {
+        if (!isLand(terrain, x, y)) continue;
+        // 加权 Voronoi：找最近的种子
+        let bestIdx = 0, bestD = Infinity;
+        for (let i = 0; i < seeds.length; i++) {
+          const s = seeds[i];
+          let d = Math.hypot(s.x - x, s.y - y);
+          // 距道路近 -> 距离减小（更容易被住宅/商业吸附）
+          const roadBoost = nearestRoadDist(roads, x, y);
+          d -= roadBoost * 0.5;
+          // 离 CBD 远 -> 倾向于工业
+          d += Math.hypot(center.x - x, center.y - y) * (s.type === 'industrial' ? -0.05 : 0);
+          d += Math.hypot(center.x - x, center.y - y) * (s.type === 'commercial' ? 0.05 : 0);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        const s = seeds[bestIdx];
+        zones.push({ x, y, type: s.type, w: s.w });
+      }
+    }
+
+    // 合并相邻同类型为多边形（简单网格框即可）
+    const grouped = groupZones(zones);
+
+    // 人口密度
+    const totalLand = grouped.reduce((a, z) => a + z.cells.length, 0);
+    const typeWeight = { commercial: 1.4, residential: 1.8, industrial: 0.4, green: 0.05 };
+    for (const z of grouped) {
+      const t = z.type;
+      const base = (typeWeight[t] || 0.5);
+      // 距 CBD 越近人口越密
+      const distCbd = Math.hypot(z.cx - center.x, z.cy - center.y);
+      const distFactor = clamp(1.2 - distCbd / Math.min(GW, GH), 0.1, 1.5);
+      z.popDensity = base * distFactor;
+      z.population = Math.round((z.cells.length / totalLand) * popCap * (0.4 + base * 0.6));
+    }
+    return { seeds, zones: grouped, cellSize };
+  }
+  function jitter(center, dx, dy) {
+    return { x: center.x + (Math.random() - 0.5) * dx * 2, y: center.y + (Math.random() - 0.5) * dy * 2 };
+  }
+  function nearestRoadDist(roads, x, y) {
+    let best = Infinity;
+    for (const e of roads.edges) {
+      const a = roads.nodes[e.a], b = roads.nodes[e.b];
+      const d = distToSeg(x, y, a.x, a.y, b.x, b.y);
+      if (d < best) best = d;
+    }
+    return best || 1;
+  }
+  function distToSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1e-9;
+    const tt = clamp(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1);
+    return Math.hypot(px - ax - tt * dx, py - ay - tt * dy);
+  }
+  function groupZones(zones) {
+    const map = new Map();
+    for (const z of zones) {
+      if (!map.has(z.type)) map.set(z.type, []);
+      map.get(z.type).push(z);
+    }
+    const result = [];
+    for (const [type, arr] of map) {
+      // 每 8~16 个相邻 cell 合并为一个 polygon
+      const bucket = [];
+      const visited = new Set();
+      for (let i = 0; i < arr.length; i++) {
+        if (visited.has(i)) continue;
+        const group = [arr[i]];
+        visited.add(i);
+        // 找周围
+        for (let j = i + 1; j < arr.length; j++) {
+          if (visited.has(j)) continue;
+          if (group.some(g => Math.abs(g.x - arr[j].x) < 20 && Math.abs(g.y - arr[j].y) < 20)) {
+            group.push(arr[j]);
+            visited.add(j);
+            if (group.length > 14) break;
+          }
+        }
+        bucket.push(group);
+      }
+      for (const g of bucket) {
+        const cx = g.reduce((a, c) => a + c.x, 0) / g.length;
+        const cy = g.reduce((a, c) => a + c.y, 0) / g.length;
+        // 框出 bbox + 不规则多边形
+        const minX = Math.min(...g.map(c => c.x)) - 4;
+        const maxX = Math.max(...g.map(c => c.x)) + 4;
+        const minY = Math.min(...g.map(c => c.y)) - 4;
+        const maxY = Math.max(...g.map(c => c.y)) + 4;
+        // 用 cells 的实际位置构造不规则多边形
+        const pts = g.map(c => ({ x: c.x, y: c.y }));
+        // 凸包（简化：bbox + 内部扰动）
+        const poly = jitterPoly(minX, minY, maxX, maxY, 0.15);
+        result.push({ type, cells: g, cx, cy, poly, area: g.length });
+      }
+    }
+    return result;
+  }
+  function jitterPoly(x0, y0, x1, y1, jit) {
+    const w = x1 - x0, h = y1 - y0;
+    const n = 8 + Math.floor(Math.random() * 4);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const ang = t * Math.PI * 2;
+      const r = (w + h) / 4 * (0.85 + Math.random() * jit);
+      pts.push({
+        x: (x0 + x1) / 2 + Math.cos(ang) * r + (Math.random() - 0.5) * w * 0.1,
+        y: (y0 + y1) / 2 + Math.sin(ang) * r * (h / w) + (Math.random() - 0.5) * h * 0.1,
+      });
+    }
+    return pts;
+  }
+
+  /* --------------- 人口中心（用于热力图） --------------- */
+  function buildPopCenters(zoning, popCap, count) {
+    const centers = [];
+    for (const z of zoning.zones) {
+      // 高密度区放 1~2 个，低密度区按比例放
+      const n = z.type === 'commercial' ? 2 : (z.type === 'residential' ? 2 : (z.type === 'industrial' ? 1 : 0));
+      for (let i = 0; i < n; i++) {
+        centers.push({
+          x: z.cx + (Math.random() - 0.5) * 20,
+          y: z.cy + (Math.random() - 0.5) * 20,
+          density: (z.popDensity || 0.5) * (0.6 + Math.random() * 0.4),
+          zoneType: z.type,
+        });
+      }
+    }
+    // 限制数量
+    if (centers.length > count) {
+      centers.sort((a, b) => b.density - a.density);
+      centers.length = count;
+    }
+    return centers;
+  }
+
+  /* --------------- 地铁线路 --------------- */
+  function buildMetro(terrain, center, zoning, metroCount) {
+    if (metroCount <= 0) return { lines: [], stations: [] };
+    const colors = ['#e11d48', '#2563eb', '#16a34a', '#f59e0b', '#9333ea'];
+    const lines = [];
+    // 选 4~6 个枢纽：CBD + 高密度商业区 + 主要道路末端
+    const hubs = [];
+    hubs.push({ x: center.x, y: center.y, name: '中央广场' });
+    for (const z of zoning.zones) {
+      if (z.type === 'commercial' && z.cx !== center.x) {
+        hubs.push({ x: z.cx, y: z.cy, name: '副中心' });
+      }
+    }
+    // 每个 metroCount 选 3 个枢纽
+    for (let i = 0; i < metroCount; i++) {
+      const c = colors[i % colors.length];
+      // 选 3 个枢纽：CBD + 2 个随机其他
+      const sampled = [hubs[0]];
+      const others = hubs.slice(1).sort(() => Math.random() - 0.5);
+      for (let k = 0; k < Math.min(2, others.length); k++) sampled.push(others[k]);
+      // 用样条插值出平滑路径
+      const path = interpolateSpline(sampled.map(h => ({ x: h.x, y: h.y, n: h.name })));
+      // 沿路径按距离撒站
+      const stations = [];
+      let acc = 0;
+      const stationGap = 30;
+      for (let s = 0; s < path.length - 1; s++) {
+        const a = path[s], b = path[s + 1];
+        const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+        let t = 0;
+        if (s === 0) stations.push({ x: a.x, y: a.y, name: stationName(sampled[0].name) });
+        while (t < 1) {
+          const px = a.x + (b.x - a.x) * t;
+          const py = a.y + (b.y - a.y) * t;
+          stations.push({ x: px, y: py, name: stationName() });
+          t += stationGap / Math.max(segLen, 1);
+        }
+        acc += segLen;
+      }
+      stations.push({ x: path[path.length - 1].x, y: path[path.length - 1].y, name: stationName() });
+      lines.push({ color: c, path, stations });
+    }
+    return { lines, stations: lines.flatMap(l => l.stations) };
+  }
+  function interpolateSpline(pts) {
+    if (pts.length < 2) return pts;
+    // Catmull-Rom -> Bezier
+    const out = [];
+    const segs = 12;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[i + 2] || pts[i + 1];
+      for (let s = 0; s < segs; s++) {
+        const t = s / segs;
+        const t2 = t * t, t3 = t2 * t;
+        const x = 0.5 * ((2 * p1.x) +
+          (-p0.x + p2.x) * t +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+        const y = 0.5 * ((2 * p1.y) +
+          (-p0.y + p2.y) * t +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+        out.push({ x, y });
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  const STATION_NAMES = ['人民广场', '中央公园', '商业中心', '文化宫', '火车站', '机场', '港湾', '新城', '东湖', '西城', '北苑', '南门', '老城', '滨江', '湖滨', '会展', '大学城', '科技园', '工业园', '奥体', '会展中心', '软件园', '金融街', '市政府', '图书馆', '美术馆', '音乐厅', '古城', '新城', '副中心', '枢纽', '北站', '南站'];
+  function stationName(seed) {
+    return STATION_NAMES[Math.floor(Math.random() * STATION_NAMES.length)];
+  }
+
+  /* --------------- 港口 / 机场 --------------- */
+  function buildPorts(terrain, city, seed) {
+    const ports = [];
+    if (terrain.coastPts) {
+      // 沿海：在主海岸段两端
+      const GH = terrain.GH;
+      const segs = 3;
+      for (let i = 0; i < segs; i++) {
+        const y = (i + 0.5) / segs * GH;
+        const c = terrain.coastPts[Math.floor(y)] || terrain.coastPts[Math.floor(GH / 2)];
+        ports.push({ x: c.x - 4, y, type: 'port', name: i === 1 ? '中心港' : (i === 0 ? '北港' : '南港') });
+      }
+      // 机场：内陆离岸不远的平原
+      ports.push({ x: city.x - 80, y: city.y - 60, type: 'airport', name: '国际机场' });
+    } else if (terrain.rivers && terrain.rivers.main) {
+      // 沿江：在主江两端
+      const m = terrain.rivers.main;
+      ports.push({ x: m[0].x, y: m[0].y, type: 'port', name: '上游港' });
+      ports.push({ x: m[m.length - 1].x, y: m[m.length - 1].y, type: 'port', name: '下游港' });
+      ports.push({ x: city.x - 60, y: city.y - 60, type: 'airport', name: '机场' });
+    } else {
+      // 内陆：仅机场
+      ports.push({ x: city.x - 60, y: city.y - 60, type: 'airport', name: '机场' });
+    }
+    return ports;
+  }
+
+  /* --------------- 公共入口 --------------- */
+  function generate(terrain, opts) {
+    const seed = opts.seed || 1;
+    Math.random = T.mulberry32(seed >>> 0); // 让本模块使用种子
+    const rng = Math.random;
+    const center = pickCityCenter(terrain, rng);
+    const roads = buildRoads(terrain, center, terrain.roads);
+    const zoning = buildZoning(terrain, center, roads, terrain.popCap);
+    const popCenters = buildPopCenters(zoning, terrain.popCap, 24);
+    const metro = buildMetro(terrain, center, zoning, terrain.metro);
+    const ports = buildPorts(terrain, center, seed);
+    return {
+      center,
+      centerIdx: roads.centerIdx,
+      nodes: roads.nodes,
+      edges: roads.edges,
+      zones: zoning.zones,
+      seeds: zoning.seeds,
+      cellSize: zoning.cellSize,
+      popCenters,
+      metroLines: metro.lines,
+      metroStations: metro.stations,
+      ports,
+    };
+  }
+
+  C.generate = generate;
+  C.isLand = isLand;
+  C.heightAt = heightAt;
+  NS.City = C;
+})(window.CityStudio = window.CityStudio || {});
+
+</script>
+<script>
+/* ==== layers.js ==== */
+'use strict';
+/* =========================================================
+ * City Studio · 图层渲染（自包含，不引用任何外部文件）
+ * - contour    等高线图：分层设色 + 山体阴影 + Marching Squares 等高线
+ * - population 人口图：分区色块 + 人口热力图
+ * - transport  交通图：去饱和底图 + 道路 / 桥梁 / 地铁 / 港口 / 机场
+ * 命名空间：window.CityStudio.Layers
+ * 依赖：Terrain（高度场）、City（城市要素）
+ * ========================================================= */
+(function (NS) {
+  'use strict';
+  const T = NS.Terrain;
+  const clamp = T.clamp, lerp = T.lerp;
+
+  const K = 4;            // 每格对应的世界像素（与 app.js 一致）
+  const L = {
+    layer: 'contour',     // contour | population | transport
+    terrain: null,
+    city: null,
+    baseCv: null,         // 底图（2x 超采样）
+    heatCv: null,         // 人口热力图
+    contours: [],         // [{level, segs:[x1,y1,x2,y2,...], index, sea}]
+    maxH: 0,
+  };
+
+  /* ---------------- 颜色 ---------------- */
+  function parse(stops) { // [[h,'#rrggbb'],...] -> [[h,r,g,b],...]
+    return stops.map(s => [s[0], parseInt(s[1].slice(1, 3), 16), parseInt(s[1].slice(3, 5), 16), parseInt(s[1].slice(5, 7), 16)]);
+  }
+  const WATER_P = parse([
+    [-140, '#0e2a47'], [-70, '#164073'], [-30, '#1f4a7a'], [-10, '#2f639b'], [0, '#3a7bb5'],
+  ]);
+  const LAND_P = parse([
+    [0, '#e9e3cf'], [15, '#dfe4bd'], [60, '#cfd9b4'], [160, '#aacb95'], [350, '#8fb98a'],
+    [600, '#a3a06e'], [900, '#96795a'], [1200, '#8d8480'], [1500, '#c9c9cc'],
+  ]);
+  const _c = [0, 0, 0];
+  function ramp(stops, h) {
+    if (h <= stops[0][0]) { _c[0] = stops[0][1]; _c[1] = stops[0][2]; _c[2] = stops[0][3]; return _c; }
+    const last = stops[stops.length - 1];
+    if (h >= last[0]) { _c[0] = last[1]; _c[1] = last[2]; _c[2] = last[3]; return _c; }
+    for (let i = 0; i < stops.length - 1; i++) {
+      const a = stops[i], b = stops[i + 1];
+      if (h >= a[0] && h <= b[0]) {
+        const t = (h - a[0]) / (b[0] - a[0]);
+        _c[0] = lerp(a[1], b[1], t); _c[1] = lerp(a[2], b[2], t); _c[2] = lerp(a[3], b[3], t);
+        return _c;
+      }
+    }
+    return _c;
+  }
+
+  const ZONE_STYLE = {
+    commercial:  { fill: [245, 158, 11],  label: '商业区' },
+    residential: { fill: [236, 72, 153],  label: '住宅区' },
+    industrial:  { fill: [109, 91, 143],  label: '工业区' },
+    green:       { fill: [22, 163, 74],   label: '绿地' },
+  };
+  function heatColor(d) { // 密度 0..1 -> rgb
+    if (d < 0.22) return [37, 99, 235];
+    if (d < 0.45) return [6, 182, 212];
+    if (d < 0.70) return [250, 204, 21];
+    return [239, 68, 68];
+  }
+
+  /* ---------------- 高度场采样 ---------------- */
+  function sampleH(gx, gy) { // 双线性（格点对齐）
+    const { GW, GH, heights } = L.terrain;
+    gx = clamp(gx, 0, GW - 1.001); gy = clamp(gy, 0, GH - 1.001);
+    const x0 = gx | 0, y0 = gy | 0, fx = gx - x0, fy = gy - y0, i = y0 * GW + x0;
+    return lerp(lerp(heights[i], heights[i + 1], fx), lerp(heights[i + GW], heights[i + GW + 1], fx), fy);
+  }
+
+  /* ---------------- 底图（分层设色 + 山体阴影） ---------------- */
+  function buildBase() {
+    const { GW, GH, seaMask } = L.terrain;
+    const S = 2; // 超采样倍率
+    const cv = L.baseCv || (L.baseCv = document.createElement('canvas'));
+    cv.width = GW * S; cv.height = GH * S;
+    const c = cv.getContext('2d');
+    const img = c.createImageData(GW * S, GH * S);
+    const d = img.data;
+    for (let py = 0; py < GH * S; py++) {
+      const gy = py / S;
+      const gyi = clamp(Math.round(gy), 0, GH - 1);
+      for (let px = 0; px < GW * S; px++) {
+        const gx = px / S;
+        const gxi = clamp(Math.round(gx), 0, GW - 1);
+        const h = sampleH(gx, gy);
+        const i = (py * GW * S + px) * 4;
+        let r, g, b;
+        if (seaMask[gyi * GW + gxi] || h < 0) {
+          const w = ramp(WATER_P, h);
+          r = w[0]; g = w[1]; b = w[2];
+        } else {
+          const l = ramp(LAND_P, h);
+          // 山体阴影：光来自西北
+          const dhx = sampleH(gx - 1, gy) - sampleH(gx + 1, gy);
+          const dhy = sampleH(gx, gy - 1) - sampleH(gx, gy + 1);
+          const sh = clamp(1 + (dhx + dhy) * 0.011, 0.72, 1.28);
+          r = l[0] * sh; g = l[1] * sh; b = l[2] * sh;
+        }
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+      }
+    }
+    c.putImageData(img, 0, 0);
+  }
+
+  /* ---------------- Marching Squares（自包含） ---------------- */
+  function iv(a, b, lv) { const dd = b - a; return dd === 0 ? 0.5 : clamp((lv - a) / dd, 0, 1); }
+  function msSegments(level) {
+    const { GW, GH, heights } = L.terrain;
+    const segs = [];
+    for (let y = 0; y < GH - 1; y++) {
+      for (let x = 0; x < GW - 1; x++) {
+        const tl = heights[y * GW + x], tr = heights[y * GW + x + 1];
+        const br = heights[(y + 1) * GW + x + 1], bl = heights[(y + 1) * GW + x];
+        let id = 0;
+        if (tl > level) id |= 8;
+        if (tr > level) id |= 4;
+        if (br > level) id |= 2;
+        if (bl > level) id |= 1;
+        if (id === 0 || id === 15) continue;
+        const tx = x + iv(tl, tr, level), rx = y + iv(tr, br, level);
+        const bx = x + iv(bl, br, level), lx = y + iv(tl, bl, level);
+        switch (id) {
+          case 1: case 14: segs.push(x, lx, bx, y + 1); break;              // 左-下
+          case 2: case 13: segs.push(bx, y + 1, x + 1, rx); break;          // 下-右
+          case 3: case 12: segs.push(x, lx, x + 1, rx); break;              // 左-右
+          case 4: case 11: segs.push(tx, y, x + 1, rx); break;              // 上-右
+          case 6: case 9:  segs.push(tx, y, bx, y + 1); break;              // 上-下
+          case 7: case 8:  segs.push(x, lx, tx, y); break;                  // 左-上
+          case 5:  segs.push(x, lx, tx, y, bx, y + 1, x + 1, rx); break;    // 鞍点
+          case 10: segs.push(tx, y, x + 1, rx, x, lx, bx, y + 1); break;    // 鞍点
+        }
+      }
+    }
+    return segs;
+  }
+  function buildContours() {
+    const { heights } = L.terrain;
+    let maxH = -Infinity;
+    for (let i = 0; i < heights.length; i++) if (heights[i] > maxH) maxH = heights[i];
+    L.maxH = maxH;
+    const step = maxH > 900 ? 100 : maxH > 400 ? 50 : 25;
+    const groups = [];
+    for (let lv = step, n = 1; lv <= maxH; lv += step, n++) {
+      const segs = msSegments(lv);
+      if (segs.length) groups.push({ level: lv, segs, index: n % 5 === 0 });
+    }
+    const sea = msSegments(0);
+    if (sea.length) groups.push({ level: 0, segs: sea, index: true, sea: true });
+    L.contours = groups;
+  }
+
+  /* ---------------- 人口热力图 ---------------- */
+  function buildHeat() {
+    const { GW, GH } = L.terrain;
+    const cv = L.heatCv || (L.heatCv = document.createElement('canvas'));
+    cv.width = GW; cv.height = GH;
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, GW, GH);
+    const centers = (L.city && L.city.popCenters) || [];
+    let maxD = 0;
+    for (const p of centers) if (p.density > maxD) maxD = p.density;
+    if (maxD <= 0) maxD = 1;
+    for (const p of centers) {
+      const d = p.density / maxD;
+      const r = 10 + d * 24;
+      const col = heatColor(d);
+      const a0 = 0.26 + d * 0.40;
+      const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      g.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${a0})`);
+      g.addColorStop(0.6, `rgba(${col[0]},${col[1]},${col[2]},${a0 * 0.45})`);
+      g.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
+      c.fillStyle = g;
+      c.fillRect(p.x - r, p.y - r, r * 2, r * 2);
+    }
+  }
+
+  /* ---------------- 数据挂载 ---------------- */
+  function attach(terrain, city) {
+    L.terrain = terrain;
+    L.city = city;
+    buildBase();
+    buildContours();
+    buildHeat();
+  }
+  function set(name) {
+    if (name === 'contour' || name === 'population' || name === 'transport') L.layer = name;
+  }
+
+  /* ---------------- 各图层绘制 ---------------- */
+  function drawContours(ctx, z) {
+    for (const g of L.contours) {
+      const s = g.segs;
+      ctx.beginPath();
+      for (let i = 0; i < s.length; i += 4) {
+        ctx.moveTo(s[i] * K, s[i + 1] * K);
+        ctx.lineTo(s[i + 2] * K, s[i + 3] * K);
+      }
+      if (g.sea) {
+        ctx.strokeStyle = 'rgba(125,211,252,.9)';
+        ctx.lineWidth = 2.2 / z;
+      } else if (g.index) {
+        ctx.strokeStyle = 'rgba(60,66,76,.72)';
+        ctx.lineWidth = 1.7 / z;
+      } else {
+        ctx.strokeStyle = 'rgba(90,98,110,.45)';
+        ctx.lineWidth = 1 / z;
+      }
+      ctx.stroke();
+    }
+  }
+
+  function drawPopulation(ctx, z) {
+    const city = L.city;
+    // 分区色块
+    for (const zn of city.zones) {
+      const st = ZONE_STYLE[zn.type];
+      if (!st || !zn.poly || zn.poly.length < 3) continue;
+      ctx.beginPath();
+      ctx.moveTo(zn.poly[0].x * K, zn.poly[0].y * K);
+      for (let i = 1; i < zn.poly.length; i++) ctx.lineTo(zn.poly[i].x * K, zn.poly[i].y * K);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${st.fill[0]},${st.fill[1]},${st.fill[2]},0.20)`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${st.fill[0]},${st.fill[1]},${st.fill[2]},0.5)`;
+      ctx.lineWidth = 1.2 / z;
+      ctx.stroke();
+    }
+    // 热力图
+    ctx.globalAlpha = 0.88;
+    ctx.drawImage(L.heatCv, 0, 0, L.terrain.GW * K, L.terrain.GH * K);
+    ctx.globalAlpha = 1;
+    // 分区标签（较大分区且足够放大时）
+    if (z >= 0.9) {
+      ctx.font = `600 ${11 / z}px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const zn of city.zones) {
+        const st = ZONE_STYLE[zn.type];
+        if (!st || (zn.area || 0) < 6) continue;
+        const x = zn.cx * K, y = zn.cy * K;
+        ctx.lineWidth = 3.2 / z;
+        ctx.strokeStyle = 'rgba(13,21,38,.55)';
+        ctx.strokeText(st.label, x, y);
+        ctx.fillStyle = 'rgba(255,255,255,.94)';
+        ctx.fillText(st.label, x, y);
+      }
+    }
+  }
+
+  function strokeEdges(ctx, z, city, level, casing, fill, wC, wF) {
+    ctx.beginPath();
+    for (const e of city.edges) {
+      if (e.level !== level) continue;
+      const a = city.nodes[e.a], b = city.nodes[e.b];
+      if (!a || !b) continue;
+      ctx.moveTo(a.x * K, a.y * K);
+      ctx.lineTo(b.x * K, b.y * K);
+    }
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = casing; ctx.lineWidth = wC / z; ctx.stroke();
+    ctx.strokeStyle = fill; ctx.lineWidth = wF / z; ctx.stroke();
+  }
+
+  function drawTransport(ctx, z) {
+    const city = L.city;
+    // 次干道（白）+ 主干道（黄）
+    strokeEdges(ctx, z, city, 2, 'rgba(70,76,86,.8)', 'rgba(254,252,232,.95)', 3.2, 1.8);
+    strokeEdges(ctx, z, city, 1, 'rgba(120,66,18,.85)', '#fcd34d', 6.0, 3.4);
+    // 桥梁高亮（蓝色虚线）
+    ctx.beginPath();
+    let hasBridge = false;
+    for (const e of city.edges) {
+      if (!e.bridge) continue;
+      const a = city.nodes[e.a], b = city.nodes[e.b];
+      if (!a || !b) continue;
+      hasBridge = true;
+      ctx.moveTo(a.x * K, a.y * K);
+      ctx.lineTo(b.x * K, b.y * K);
+    }
+    if (hasBridge) {
+      ctx.strokeStyle = 'rgba(147,197,253,.95)';
+      ctx.lineWidth = 3.6 / z;
+      ctx.setLineDash([6 / z, 4 / z]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // 地铁线（白描边 + 彩色线）
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const line of city.metroLines) {
+      const p = line.path;
+      if (!p || p.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(p[0].x * K, p[0].y * K);
+      for (let i = 1; i < p.length; i++) ctx.lineTo(p[i].x * K, p[i].y * K);
+      ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.lineWidth = 3.8 / z; ctx.stroke();
+      ctx.strokeStyle = line.color; ctx.lineWidth = 2.2 / z; ctx.stroke();
+    }
+    // 地铁站点
+    for (const st of city.metroStations) {
+      ctx.beginPath();
+      ctx.arc(st.x * K, st.y * K, 4 / z, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.lineWidth = 1.4 / z; ctx.strokeStyle = '#334155'; ctx.stroke();
+    }
+    // 站名（高倍缩放）
+    if (z >= 1.8) {
+      ctx.font = `600 ${9.5 / z}px system-ui, "PingFang SC", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      for (const st of city.metroStations) {
+        const x = st.x * K, y = st.y * K - 6 / z;
+        ctx.lineWidth = 2.8 / z; ctx.strokeStyle = 'rgba(255,255,255,.9)';
+        ctx.strokeText(st.name, x, y);
+        ctx.fillStyle = '#1f2937';
+        ctx.fillText(st.name, x, y);
+      }
+    }
+    // 港口 / 机场
+    for (const p of city.ports) {
+      const isAir = p.type === 'airport';
+      const col = isAir ? '#1a73e8' : '#0e7490';
+      ctx.beginPath();
+      ctx.arc(p.x * K, p.y * K, 9 / z, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fill();
+      ctx.lineWidth = 1.6 / z; ctx.strokeStyle = col; ctx.stroke();
+      ctx.font = `${10 / z}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = col;
+      ctx.fillText(isAir ? '✈' : '⚓', p.x * K, p.y * K + 0.5 / z);
+      if (z >= 0.8) {
+        ctx.font = `600 ${10 / z}px system-ui, "PingFang SC", sans-serif`;
+        const y = p.y * K + 15 / z;
+        ctx.lineWidth = 2.8 / z; ctx.strokeStyle = 'rgba(255,255,255,.9)';
+        ctx.strokeText(p.name, p.x * K, y);
+        ctx.fillStyle = '#111827';
+        ctx.fillText(p.name, p.x * K, y);
+      }
+    }
+    // 市中心标记
+    const c = city.center;
+    if (c) {
+      ctx.beginPath();
+      ctx.arc(c.x * K, c.y * K, 5 / z, 0, Math.PI * 2);
+      ctx.fillStyle = '#1a73e8'; ctx.fill();
+      ctx.lineWidth = 2 / z; ctx.strokeStyle = '#fff'; ctx.stroke();
+      if (z >= 0.8) {
+        ctx.font = `700 ${10.5 / z}px system-ui, "PingFang SC", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.lineWidth = 3 / z; ctx.strokeStyle = 'rgba(255,255,255,.92)';
+        ctx.strokeText('市中心', c.x * K, c.y * K - 8 / z);
+        ctx.fillStyle = '#1a73e8';
+        ctx.fillText('市中心', c.x * K, c.y * K - 8 / z);
+      }
+    }
+  }
+
+  /* ---------------- 主渲染入口 ---------------- */
+  function render(ctx, cam, W, H) {
+    if (!L.terrain) {
+      ctx.fillStyle = '#0d1526';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.5)';
+      ctx.font = '14px system-ui, "PingFang SC", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('请先生成城市', W / 2, H / 2);
+      return;
+    }
+    const z = cam.zoom;
+    const ww = L.terrain.GW * K, wh = L.terrain.GH * K;
+    const ox = W / 2 - cam.cx * z, oy = H / 2 - cam.cy * z;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // 底图（交通图做去饱和处理）
+    if (L.layer === 'transport' && typeof ctx.filter === 'string') {
+      ctx.filter = 'saturate(0.30) brightness(1.07)';
+      ctx.drawImage(L.baseCv, ox, oy, ww * z, wh * z);
+      ctx.filter = 'none';
+    } else {
+      ctx.drawImage(L.baseCv, ox, oy, ww * z, wh * z);
+      if (L.layer === 'transport') { // filter 不可用时的降级
+        ctx.fillStyle = 'rgba(233,236,240,.28)';
+        ctx.fillRect(ox, oy, ww * z, wh * z);
+      }
+    }
+    // 世界坐标系绘制
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(z, z);
+    if (L.layer === 'contour') drawContours(ctx, z);
+    else if (L.layer === 'population') drawPopulation(ctx, z);
+    else drawTransport(ctx, z);
+    // 世界边框
+    ctx.lineWidth = 2 / z;
+    ctx.strokeStyle = 'rgba(255,255,255,.16)';
+    ctx.strokeRect(0, 0, ww, wh);
+    ctx.restore();
+  }
+
+  /* ---------------- 悬停信息 ---------------- */
+  function infoAt(wx, wy) {
+    if (!L.terrain || !L.city) return null;
+    const t = L.terrain;
+    const gx = Math.round(wx / K), gy = Math.round(wy / K);
+    if (gx < 0 || gy < 0 || gx >= t.GW || gy >= t.GH) return null;
+    const h = t.heights[gy * t.GW + gx];
+    const sea = t.seaMask[gy * t.GW + gx];
+    let zone = null, zd = Infinity;
+    for (const zn of L.city.zones) {
+      const d = Math.hypot(zn.cx - gx, zn.cy - gy);
+      if (d < zd) { zd = d; zone = zn; }
+    }
+    let st = null, sd = Infinity;
+    for (const s of L.city.metroStations) {
+      const d = Math.hypot(s.x - gx, s.y - gy);
+      if (d < sd) { sd = d; st = s; }
+    }
+    return {
+      gx, gy,
+      h: Math.round(h),
+      sea: !!(sea || h < 0),
+      zone: zone && ZONE_STYLE[zone.type] ? ZONE_STYLE[zone.type].label : '—',
+      station: st ? st.name : null,
+      stationDist: st ? Math.round(sd * t.cellMeters) : 0,
+    };
+  }
+
+  /* ---------------- 图例 ---------------- */
+  function legend() {
+    if (L.layer === 'contour') {
+      return {
+        title: '等高线图 · 高程',
+        rows: [
+          { sw: '#3a7bb5', t: '水域' },
+          { sw: '#e9e3cf', t: '平原 0–60m' },
+          { sw: '#aacb95', t: '丘陵 160–350m' },
+          { sw: '#96795a', t: '山地 600–900m' },
+          { sw: '#c9c9cc', t: '高山 >1200m' },
+          { sw: '#6b7280', t: '等高线 / 海平线', line: true },
+        ],
+      };
+    }
+    if (L.layer === 'population') {
+      return {
+        title: '人口密度',
+        rows: [
+          { sw: '#2563eb', t: '低' },
+          { sw: '#06b6d4', t: '中' },
+          { sw: '#facc15', t: '高' },
+          { sw: '#ef4444', t: '极高' },
+          { sw: '#f59e0b', t: '商业区' },
+          { sw: '#ec4899', t: '住宅区' },
+          { sw: '#6d5b8f', t: '工业区' },
+          { sw: '#16a34a', t: '绿地' },
+        ],
+      };
+    }
+    return {
+      title: '交通图',
+      rows: [
+        { sw: '#fcd34d', t: '主干道' },
+        { sw: '#fefce8', t: '次干道' },
+        { sw: '#93c5fd', t: '桥梁' },
+        { sw: '#e11d48', t: '地铁 1 号线' },
+        { sw: '#2563eb', t: '地铁 2 号线' },
+        { sw: '#16a34a', t: '地铁 3 号线' },
+        { sw: '#0e7490', t: '港口 ⚓' },
+        { sw: '#1a73e8', t: '机场 ✈' },
+      ],
+    };
+  }
+
+  L.attach = attach;
+  L.set = set;
+  L.render = render;
+  L.legend = legend;
+  L.infoAt = infoAt;
+  NS.Layers = L;
+})(window.CityStudio = window.CityStudio || {});
+
+</script>
+<script>
+/* ==== app.js ==== */
+'use strict';
+/* =========================================================
+ * City Studio · 应用入口（自包含，不引用任何外部文件）
+ * - 启动引导（类型 → 规模 → 生成）
+ * - 相机：拖拽平移 / 滚轮缩放 / 双指捏合（0.15x ~ 10x）
+ * - 生成面板（Bottom Sheet）、重新生成（保留视图）
+ * - 撤销 / 重做、导出 PNG、悬停信息、图例
+ * 命名空间：window.CityStudio.App
+ * 依赖：Terrain / City / Layers / History
+ * ========================================================= */
+(function (NS) {
+  'use strict';
+  const T = NS.Terrain, C = NS.City, Layers = NS.Layers, History = NS.History;
+
+  const CELL = 4;                       // 每格对应的世界像素（与 layers.js 一致）
+  const ZOOM_MIN = 0.15, ZOOM_MAX = 10;
+
+  const TYPES = [
+    { id: 'inland', icon: '🏙️', name: '内陆城市', meta: '团块状 · 多中心' },
+    { id: 'river',  icon: '🌉', name: '沿江城市', meta: '带状 · 跨江多桥' },
+    { id: 'coast',  icon: '⚓', name: '沿海城市', meta: '扇形 · 港湾机场' },
+  ];
+  const SIZES = [
+    { id: 'town',   icon: '🏘️', name: '小镇',     meta: '≈4 km² · 8 万人' },
+    { id: 'medium', icon: '🏙', name: '中等城市', meta: '≈25 km² · 80 万人' },
+    { id: 'large',  icon: '🌆', name: '大城市',   meta: '≈100 km² · 600 万人' },
+    { id: 'mega',   icon: '🌇', name: '特大城市', meta: '≈400 km² · 3000 万人' },
+  ];
+  const LAYER_NAMES = { contour: '等高线图', population: '人口图', transport: '交通图' };
+
+  /* ---------------- DOM ---------------- */
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+  const statsEl = $('stats'), infoEl = $('info'), legendEl = $('legend');
+  const modesEl = $('modes');
+  const onboard = $('onboard'), obStep1 = $('obStep1'), obStep2 = $('obStep2');
+  const obTypes = $('obTypes'), obSizes = $('obSizes'), obNext = $('obNext'), obBack = $('obBack');
+  const backdrop = $('backdrop'), genSheet = $('genSheet');
+  const sheetTypes = $('sheetTypes'), sheetSizes = $('sheetSizes');
+  const seedInput = $('seedInput');
+  const btnUndo = $('btnUndo'), btnRedo = $('btnRedo');
+
+  /* ---------------- 状态 ---------------- */
+  const state = { type: 'inland', size: 'medium', seed: 1, layer: 'contour', hover: null };
+  const sel = { type: 'inland', size: 'medium' };        // 面板 / 引导的当前选择
+  const cam = { zoom: 1, cx: 0, cy: 0 };                 // 视图中心（世界像素）
+  let curTerrain = null, curCity = null;
+  let W = 0, H = 0, needFit = false, generating = false;
+  let dirtyFlag = true;
+
+  const clamp = T.clamp;
+  const randSeed = () => 1 + Math.floor(Math.random() * 999999);
+  const nameOf = (arr, id) => (arr.find(a => a.id === id) || {}).name || id;
+  function dirty() { dirtyFlag = true; }
+
+  /* ---------------- Toast ---------------- */
+  let toastEl = null, toastT = 0;
+  function toast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'cs-toast';
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  /* ---------------- 画布尺寸 ---------------- */
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    W = stage.clientWidth; H = stage.clientHeight;
+    if (W <= 0 || H <= 0) return;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px';
+    cv.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (needFit) fitView(); else dirty();
+  }
+
+  /* ---------------- 相机 ---------------- */
+  function worldW() { return curTerrain ? curTerrain.GW * CELL : 0; }
+  function worldH() { return curTerrain ? curTerrain.GH * CELL : 0; }
+  function fitView() {
+    if (!curTerrain || W <= 0 || H <= 0) { needFit = true; return; }
+    const ww = worldW(), wh = worldH();
+    cam.zoom = clamp(Math.min(W / ww, H / wh) * 0.95, ZOOM_MIN, ZOOM_MAX);
+    cam.cx = ww / 2; cam.cy = wh / 2;
+    needFit = false;
+    updateInfo(); dirty();
+  }
+  function zoomAt(sx, sy, factor) {
+    const wx = cam.cx + (sx - W / 2) / cam.zoom;
+    const wy = cam.cy + (sy - H / 2) / cam.zoom;
+    cam.zoom = clamp(cam.zoom * factor, ZOOM_MIN, ZOOM_MAX);
+    cam.cx = wx - (sx - W / 2) / cam.zoom;
+    cam.cy = wy - (sy - H / 2) / cam.zoom;
+    updateInfo(); dirty();
+  }
+  function screenToWorld(sx, sy) {
+    return { x: cam.cx + (sx - W / 2) / cam.zoom, y: cam.cy + (sy - H / 2) / cam.zoom };
+  }
+
+  /* ---------------- 生成 ---------------- */
+  function generate(opts, keepView, skipHistory) {
+    if (generating) return;
+    generating = true;
+    toast('正在生成城市…');
+    setTimeout(() => {
+      try {
+        const t0 = performance.now();
+        state.type = opts.type; state.size = opts.size; state.seed = opts.seed;
+        curTerrain = T.generate({ type: opts.type, size: opts.size, seed: opts.seed });
+        curCity = C.generate(curTerrain, { seed: opts.seed });
+        Layers.attach(curTerrain, curCity);
+        if (!skipHistory) History.push(opts);
+        if (!keepView) fitView();
+        updateStats(); renderLegend(); updateInfo(); updateHistoryBtns(); dirty();
+        toast(`已生成 ${nameOf(TYPES, opts.type)} · ${nameOf(SIZES, opts.size)} · 种子 ${opts.seed}（${Math.round(performance.now() - t0)} ms）`);
+      } catch (err) {
+        console.error('[CityStudio] 生成失败：', err);
+        toast('生成失败：' + err.message);
+      }
+      generating = false;
+    }, 30);
+  }
+
+  function applySnap(snap) {
+    if (!snap) return;
+    generate(snap, true, true);
+  }
+  function undo() { applySnap(History.undo()); updateHistoryBtns(); }
+  function redo() { applySnap(History.redo()); updateHistoryBtns(); }
+  function updateHistoryBtns() {
+    btnUndo.disabled = !History.canUndo();
+    btnRedo.disabled = !History.canRedo();
+  }
+
+  /* ---------------- 统计 / 信息 / 图例 ---------------- */
+  function fmtPop(p) {
+    if (p >= 1e8) return (p / 1e8).toFixed(1) + ' 亿';
+    if (p >= 1e4) return Math.round(p / 1e4) + ' 万';
+    return String(p);
+  }
+  function fmtDist(m) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m + ' m'; }
+
+  function updateStats() {
+    if (!curTerrain || !curCity) { statsEl.textContent = '—'; return; }
+    const t = curTerrain;
+    let pop = 0;
+    for (const z of curCity.zones) pop += z.population || 0;
+    let coast = '';
+    if (t.coastPts && t.coastPts.length > 1) {
+      let len = 0;
+      for (let i = 1; i < t.coastPts.length; i++)
+        len += Math.hypot(t.coastPts[i].x - t.coastPts[i - 1].x, t.coastPts[i].y - t.coastPts[i - 1].y);
+      coast = ` · 海岸线 ${Math.round(len * t.cellMeters / 1000)} km`;
+    }
+    statsEl.textContent =
+      `面积 ${t.area} km² · 人口 ~${fmtPop(pop)} · 道路 ${curCity.edges.length} 段 · 地铁 ${curCity.metroLines.length} 条${coast}`;
+  }
+  function updateInfo() {
+    if (!curTerrain) { infoEl.textContent = '—'; return; }
+    infoEl.textContent =
+      `${LAYER_NAMES[state.layer]} · 缩放 ${Math.round(cam.zoom * 100)}% · 1 格 = ${curTerrain.cellMeters} m`;
+  }
+  function renderLegend() {
+    const lg = Layers.legend();
+    legendEl.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'cs-legend-title';
+    title.textContent = lg.title;
+    legendEl.appendChild(title);
+    for (const r of lg.rows) {
+      const row = document.createElement('div');
+      row.className = 'cs-legend-row';
+      const sw = document.createElement('span');
+      sw.className = 'cs-legend-sw';
+      sw.style.background = r.sw;
+      if (r.line) { sw.style.height = '3px'; sw.style.borderRadius = '2px'; sw.style.margin = '5px 0'; }
+      const tx = document.createElement('span');
+      tx.textContent = r.t;
+      row.appendChild(sw); row.appendChild(tx);
+      legendEl.appendChild(row);
+    }
+  }
+
+  /* ---------------- 选择卡片 ---------------- */
+  function buildChoices(container, items, key) {
+    container.innerHTML = '';
+    for (const it of items) {
+      const el = document.createElement('div');
+      el.className = 'cs-choice' + (sel[key] === it.id ? ' active' : '');
+      el.dataset.id = it.id;
+      el.innerHTML = `<div class="cs-icon">${it.icon}</div><div class="cs-name">${it.name}</div><div class="cs-meta">${it.meta}</div>`;
+      el.addEventListener('click', () => {
+        sel[key] = it.id;
+        container.querySelectorAll('.cs-choice').forEach(c => c.classList.toggle('active', c === el));
+      });
+      container.appendChild(el);
+    }
+  }
+  function syncChoices() {
+    for (const [cont, items, key] of [[obTypes, TYPES, 'type'], [obSizes, SIZES, 'size'],
+                                      [sheetTypes, TYPES, 'type'], [sheetSizes, SIZES, 'size']]) {
+      cont.querySelectorAll('.cs-choice').forEach(c =>
+        c.classList.toggle('active', c.dataset.id === sel[key]));
+    }
+  }
+
+  /* ---------------- 首屏引导 ---------------- */
+  let obStep = 1;
+  function obShow(step) {
+    obStep = step;
+    obStep1.classList.toggle('cs-hide', step !== 1);
+    obStep2.classList.toggle('cs-hide', step !== 2);
+    obBack.style.visibility = step === 1 ? 'hidden' : 'visible';
+    obNext.textContent = step === 1 ? '下一步' : '生成城市';
+  }
+  obNext.addEventListener('click', () => {
+    if (obStep === 1) { obShow(2); return; }
+    onboard.classList.add('hidden');
+    try { localStorage.setItem('cs_onboarded', '1'); } catch (e) { /* 隐私模式忽略 */ }
+    generate({ type: sel.type, size: sel.size, seed: randSeed() });
+  });
+  obBack.addEventListener('click', () => obShow(1));
+
+  /* ---------------- 生成面板（Bottom Sheet） ---------------- */
+  function openSheet() {
+    sel.type = state.type; sel.size = state.size;
+    seedInput.value = state.seed;
+    syncChoices();
+    backdrop.classList.remove('hidden');
+    genSheet.classList.remove('hidden');
+  }
+  function closeSheet() {
+    backdrop.classList.add('hidden');
+    genSheet.classList.add('hidden');
+  }
+  $('btnGen').addEventListener('click', openSheet);
+  $('btnSheetClose').addEventListener('click', closeSheet);
+  backdrop.addEventListener('click', closeSheet);
+  $('btnSeedRnd').addEventListener('click', () => { seedInput.value = randSeed(); });
+  $('btnSheetGen').addEventListener('click', () => {
+    const s = parseInt(seedInput.value, 10);
+    closeSheet();
+    generate({ type: sel.type, size: sel.size, seed: s > 0 ? s : randSeed() }, true);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeSheet();
+  });
+
+  /* ---------------- 顶栏 / 浮动按钮 ---------------- */
+  modesEl.querySelectorAll('.cs-mode').forEach(b => {
+    b.addEventListener('click', () => {
+      modesEl.querySelectorAll('.cs-mode').forEach(x => x.classList.toggle('active', x === b));
+      state.layer = b.dataset.layer;
+      Layers.set(state.layer);
+      renderLegend(); updateInfo(); dirty();
+    });
+  });
+  $('fabCenter').addEventListener('click', () => {
+    if (!curCity) return;
+    cam.cx = curCity.center.x * CELL;
+    cam.cy = curCity.center.y * CELL;
+    if (cam.zoom < 0.8) cam.zoom = 0.8;
+    updateInfo(); dirty();
+  });
+  $('fabRegen').addEventListener('click', () => {
+    generate({ type: state.type, size: state.size, seed: randSeed() }, true);
+  });
+  function exportPNG() {
+    if (!curTerrain) { toast('请先生成城市'); return; }
+    cv.toBlob(b => {
+      if (!b) { toast('导出失败'); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b);
+      a.download = `city-studio-${state.type}-${state.seed}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast('已导出 PNG');
+    }, 'image/png');
+  }
+  $('btnExport').addEventListener('click', exportPNG);
+  $('fabShot').addEventListener('click', exportPNG);
+
+  /* ---------------- 底部工具栏 ---------------- */
+  $('btnZoomIn').addEventListener('click', () => zoomAt(W / 2, H / 2, 1.35));
+  $('btnZoomOut').addEventListener('click', () => zoomAt(W / 2, H / 2, 1 / 1.35));
+  $('btnFit').addEventListener('click', fitView);
+  btnUndo.addEventListener('click', undo);
+  btnRedo.addEventListener('click', redo);
+
+  window.addEventListener('keydown', e => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    const meta = e.ctrlKey || e.metaKey;
+    if (meta && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    } else if (meta && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+    }
+  });
+
+  /* ---------------- 指针交互（平移 / 缩放 / 悬停） ---------------- */
+  const pointers = new Map();
+  function evPos(e) {
+    const r = cv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, evPos(e));
+    if (pointers.size === 1) cv.classList.add('panning');
+    state.hover = null;
+  });
+  cv.addEventListener('pointermove', e => {
+    const p = pointers.get(e.pointerId);
+    const n = evPos(e);
+    if (!p) { // 悬停信息
+      state.hover = n;
+      const w = screenToWorld(n.x, n.y);
+      const inf = Layers.infoAt(w.x, w.y);
+      if (inf) {
+        infoEl.textContent =
+          `(${inf.gx}, ${inf.gy}) · ${inf.sea ? '水域' : '高程 ' + inf.h + ' m'} · ${inf.zone}` +
+          (inf.station ? ` · 地铁「${inf.station}」${fmtDist(inf.stationDist)}` : '');
+      } else updateInfo();
+      dirty();
+      return;
+    }
+    if (pointers.size === 1) { // 单指平移
+      cam.cx -= (n.x - p.x) / cam.zoom;
+      cam.cy -= (n.y - p.y) / cam.zoom;
+      dirty();
+    } else if (pointers.size === 2) { // 双指捏合 + 平移
+      const ids = [...pointers.keys()];
+      const other = pointers.get(ids[0] === e.pointerId ? ids[1] : ids[0]);
+      const pm = { x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 };
+      const pd = Math.hypot(p.x - other.x, p.y - other.y) || 1;
+      const nm = { x: (n.x + other.x) / 2, y: (n.y + other.y) / 2 };
+      const nd = Math.hypot(n.x - other.x, n.y - other.y) || 1;
+      cam.cx -= (nm.x - pm.x) / cam.zoom;
+      cam.cy -= (nm.y - pm.y) / cam.zoom;
+      zoomAt(nm.x, nm.y, nd / pd);
+    }
+    p.x = n.x; p.y = n.y;
+  });
+  function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) cv.classList.remove('panning');
+  }
+  cv.addEventListener('pointerup', endPointer);
+  cv.addEventListener('pointercancel', endPointer);
+  cv.addEventListener('pointerleave', () => {
+    if (pointers.size === 0) { state.hover = null; updateInfo(); dirty(); }
+  });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const p = evPos(e);
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015));
+  }, { passive: false });
+
+  /* ---------------- 渲染循环 ---------------- */
+  function drawHover() {
+    if (!state.hover || !curTerrain) return;
+    const { x, y } = state.hover;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(13,21,38,.65)';
+    ctx.lineWidth = 3;
+    cross(x, y);
+    ctx.strokeStyle = 'rgba(255,255,255,.95)';
+    ctx.lineWidth = 1.2;
+    cross(x, y);
+    ctx.restore();
+    function cross(px, py) {
+      ctx.beginPath();
+      ctx.moveTo(px - 10, py); ctx.lineTo(px - 4, py);
+      ctx.moveTo(px + 4, py); ctx.lineTo(px + 10, py);
+      ctx.moveTo(px, py - 10); ctx.lineTo(px, py - 4);
+      ctx.moveTo(px, py + 4); ctx.lineTo(px, py + 10);
+      ctx.stroke();
+    }
+  }
+  function frame() {
+    if (dirtyFlag) {
+      dirtyFlag = false;
+      ctx.clearRect(0, 0, W, H);
+      Layers.render(ctx, cam, W, H);
+      drawHover();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------------- 初始化 ---------------- */
+  function init() {
+    buildChoices(obTypes, TYPES, 'type');
+    buildChoices(obSizes, SIZES, 'size');
+    buildChoices(sheetTypes, TYPES, 'type');
+    buildChoices(sheetSizes, SIZES, 'size');
+    obShow(1);
+    window.addEventListener('resize', resize);
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+    resize();
+    renderLegend();
+    updateHistoryBtns();
+    requestAnimationFrame(frame);
+    let onboarded = false;
+    try { onboarded = !!localStorage.getItem('cs_onboarded'); } catch (e) { /* 忽略 */ }
+    if (onboarded) {
+      onboard.classList.add('hidden');
+      generate({ type: 'inland', size: 'medium', seed: randSeed() });
+    } else {
+      onboard.classList.remove('hidden');
+    }
+  }
+  init();
+
+  NS.App = {
+    state, cam,
+    generate, fitView,
+    get terrain() { return curTerrain; },
+    get city() { return curCity; },
+  };
+})(window.CityStudio = window.CityStudio || {});
+
+</script>
+</body>
+</html>
